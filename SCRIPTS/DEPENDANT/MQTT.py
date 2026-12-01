@@ -6,7 +6,7 @@ import paho.mqtt.client as mqtt
 
 
 class MQTT:
-
+    # Default broker address and port used for MQTT publish/subscribe communication.
     def __init__(self, name: str, broker: str = "127.0.0.1", port: int = 1883):
         self.name = name
         self.data        = {}

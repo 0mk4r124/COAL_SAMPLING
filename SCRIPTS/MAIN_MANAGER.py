@@ -1682,6 +1682,8 @@ class Manager:
         self._barrier(action="check_truck")
         self._goto(State.VEHICLE_PLACEMENT)
 
+# After Vechicle Placement barrier(action="red_signal")
+
     def _handle_vehicle_placement(self):
         msg = self._pop("plc_barrier/status")
         
