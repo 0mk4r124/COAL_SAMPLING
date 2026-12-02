@@ -66,6 +66,8 @@ def main():
                     if len(rfid)<30 and rfid not in ig_rfids:
 
                         logger.debug(f"Tag raw={raw}  decoded={rfid!r}")
+                        # we have to comment this one because it use camer to detect weather truck is present or not
+                        #in server we dont have gpu
                         if is_truck_below_line(image_path=image_path):
                             if not session_active:
                                 session_uid   = datetime.now().strftime("%Y%m%d%H%M%S")
