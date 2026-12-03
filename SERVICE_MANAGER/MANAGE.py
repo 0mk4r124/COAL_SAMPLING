@@ -16,23 +16,23 @@ from dotenv import load_dotenv
 from pathlib import Path
 from DEPENDANT.MQTT import MQTT
 
-BASE_FILE_PATH = r"c:\\Users\\COAL_SAMPLING_1\\PRODUCTION_CODE\\COAL_SAMPLING\\"
+BASE_FILE_PATH = "/home/coal_sampling_vikram/VIKRAM_COAL_SAMPLING/PRODUCTION_CODE/COAL_SAMPLING/"
 SERVICES = {
     # "PLC": fr"{BASE_FILE_PATH}SCRIPTS\PLC_COMM.py",
-    "Image Capture": fr"{BASE_FILE_PATH}SCRIPTS\\CAM_CAPTURE.py",
-    "Data Sync": fr"{BASE_FILE_PATH}SCRIPTS\\DATA_SYNC.py",
-    "Printer": fr"{BASE_FILE_PATH}SCRIPTS\\PRINTER.py",
-    "Logic": fr"{BASE_FILE_PATH}SCRIPTS\\MAIN_MANAGER.py",
-    "Boom Barrier PLC": fr"{BASE_FILE_PATH}SCRIPTS\\PLC_BARRIER.py",
-    "Sampler PLC": fr"{BASE_FILE_PATH}SCRIPTS\\PLC_SAMPLER.py",
-    "RFID Reader": fr"{BASE_FILE_PATH}SCRIPTS\\RFID_READER.py",
-    "Health Monitor": fr"{BASE_FILE_PATH}SCRIPTS\\HEALTH_STATUS.py",
-    "PDF Sync": fr"{BASE_FILE_PATH}SCRIPTS\\FILL_VEHICLES.py",
-    "Daily Report": fr"{BASE_FILE_PATH}SCRIPTS\\DAILY_REPORT.py",
-    "Auto Cleanup": fr"{BASE_FILE_PATH}SCRIPTS\\AUTO_CLEANUP.py",
-    # "TEST": fr"{BASE_FILE_PATH}SCRIPTS\\TEST.py",
+    "Image Capture": fr"{BASE_FILE_PATH}SCRIPTS/CAM_CAPTURE.py",
+    "Data Sync": fr"{BASE_FILE_PATH}SCRIPTS/DATA_SYNC.py",
+    "Printer": fr"{BASE_FILE_PATH}SCRIPTS/PRINTER.py",
+    "Logic": fr"{BASE_FILE_PATH}SCRIPTS/MAIN_MANAGER.py",
+    "Boom Barrier PLC": fr"{BASE_FILE_PATH}SCRIPTS/PLC_BARRIER.py",
+    "Sampler PLC": fr"{BASE_FILE_PATH}SCRIPTS/PLC_SAMPLER.py",
+    "RFID Reader": fr"{BASE_FILE_PATH}SCRIPTS/RFID_READER.py",
+    "Health Monitor": fr"{BASE_FILE_PATH}SCRIPTS/HEALTH_STATUS.py",
+    "PDF Sync": fr"{BASE_FILE_PATH}SCRIPTS/FILL_VEHICLES.py",
+    "Daily Report": fr"{BASE_FILE_PATH}SCRIPTS/DAILY_REPORT.py",
+    "Auto Cleanup": fr"{BASE_FILE_PATH}SCRIPTS/AUTO_CLEANUP.py",
+    # "TEST": fr"{BASE_FILE_PATH}SCRIPTS/TEST.py",
     # "Algorithm": fr"{BASE_FILE_PATH}SCRIPTS\ALGORITHM.py",
-    "Django": fr"{BASE_FILE_PATH}WEB_APP\\manage.py runserver"
+    "Django": fr"{BASE_FILE_PATH}WEB_APP/manage.py runserver"
 }
 
 me = singleton.SingleInstance()
@@ -40,8 +40,10 @@ me = singleton.SingleInstance()
 BASE_PATH = Path(BASE_FILE_PATH)
 load_dotenv(BASE_PATH / ".env")
 
-PYTHON_EXE = r"c:\Users\COAL_SAMPLING_1\miniconda3\envs\detectron2_cpu\python.exe"
-CHROME_PATH = r"C:\Program Files\Google\Chrome\Application\chrome.exe"  # Adjust if different
+PYTHON_EXE = "/usr/bin/python3"
+# CHROME_PATH = r"C:\Program Files\Google\Chrome\Application\chrome.exe"  # Adjust if different
+CHROME_PATH = "/usr/bin/google-chrome"  # Adjust if different
+
 
 BARRIER_TOPIC_IN  = "manager/plc_barrier"
 BARRIER_TOPIC_OUT = "plc_barrier/status"
