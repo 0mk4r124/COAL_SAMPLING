@@ -232,13 +232,22 @@ class ServiceTab(QWidget):
         env = QProcessEnvironment.systemEnvironment()  # <-- CRITICAL
         env.insert("BASE_FILE_PATH", BASE_FILE_PATH)
 
-        # Ensure HOME resolution works (extra safety)
-        env.insert("USERPROFILE", r"C:\Users\COAL_SAMPLING_1")
-        env.insert("HOMEDRIVE", "C:")
-        env.insert("HOMEPATH", r"\Users\COAL_SAMPLING_1")
+        # # Ensure HOME resolution works (extra safety)
+        # env.insert("USERPROFILE", r"C:\Users\COAL_SAMPLING_1")
+        # env.insert("HOMEDRIVE", "C:")
+        # env.insert("HOMEPATH", r"\Users\COAL_SAMPLING_1")
 
-        # Optional but recommended for matplotlib stability
-        env.insert("MPLCONFIGDIR", r"C:\temp\matplotlib")
+        # # Optional but recommended for matplotlib stability
+        # env.insert("MPLCONFIGDIR", r"C:\temp\matplotlib")
+
+        # Ensure HOME resolution works on Linux
+        env.insert("HOME", os.path.expanduser("~"))
+
+        # Matplotlib configuration directory
+        env.insert(
+            "MPLCONFIGDIR",
+            os.path.expanduser("~/.cache/coal_sampling/matplotlib")
+        )
 
         for key, value in SERVICE_ENV.items():
             env.insert(key, value)
