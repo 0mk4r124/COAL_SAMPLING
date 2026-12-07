@@ -19,9 +19,9 @@ LOGS_PATH = BASE_FILE_PATH + "LOGS/"
 logger = initializeLogger("CAM_MANAGER", LOGS_PATH=LOGS_PATH)
 
 CAM_CONFIGS = {
-    "CAM1": {"ip": "192.168.1.201", "user": "admin", "password": "insightzz@123", "name": "CAM1"},
-    "CAM2": {"ip": "192.168.1.202", "user": "admin", "password": "insightzz@123", "name": "CAM2"},
-    "CAM3": {"ip": "192.168.1.203", "user": "admin", "password": "insightzz@123", "name": "CAM3"},
+    "CAM1": {"ip": "192.168.1.101", "user": "admin", "password": "Insightzz@123", "name": "CAM1"},
+    "CAM2": {"ip": "192.168.1.102", "user": "admin", "password": "Insightzz@123", "name": "CAM2"},
+    "CAM3": {"ip": "192.168.1.103", "user": "admin", "password": "Insightzz@123", "name": "CAM3"},
 }
 
 TOPIC_IN  = "manager/camera"
