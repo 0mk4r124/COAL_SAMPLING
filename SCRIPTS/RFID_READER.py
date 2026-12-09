@@ -10,7 +10,7 @@ from DEPENDANT.LOGGING import initializeLogger
 from LOGIC import is_truck_below_line
 
 BASE_FILE_PATH = os.environ.get('BASE_FILE_PATH', 'C:/Users/COAL_SAMPLING_1/PRODUCTION_CODE/COAL_SAMPLING/')
-LOGS_PATH = BASE_FILE_PATH + "LOGS/"
+LOGS_PATH = BASE_FILE_PATH + "DEBUG/" + "LOGS/"
 
 # Initialize logger
 logger = initializeLogger("RFID_READER", LOGS_PATH=LOGS_PATH)

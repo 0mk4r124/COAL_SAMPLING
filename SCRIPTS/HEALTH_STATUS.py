@@ -14,9 +14,9 @@ DB_CONFIG = {
     "cursorclass": pymysql.cursors.DictCursor
 }
 
-BASE_FILE_PATH = os.environ.get('BASE_FILE_PATH', 'C:/Users/COAL_SAMPLING_1/PRODUCTION_CODE/COAL_SAMPLING/')
-HEALTH_LOGS = os.path.join(BASE_FILE_PATH, "HEALTH_LOGS")
-LOGS_PATH = os.path.join(BASE_FILE_PATH, "LOGS")
+BASE_FILE_PATH = os.environ.get('BASE_FILE_PATH', '/home/coal_sampling_vikram/VIKRAM_COAL_SAMPLING/PRODUCTION_CODE/COAL_SAMPLING')
+HEALTH_LOGS = os.path.join(BASE_FILE_PATH, "DEBUG", "HEALTH_LOGS")
+LOGS_PATH = os.path.join(BASE_FILE_PATH, "DEBUG", "LOGS")
 PING_TIMEOUT = 3
 
 def get_connection():

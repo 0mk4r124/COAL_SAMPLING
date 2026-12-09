@@ -20,7 +20,7 @@ DB_CONFIG = {
 
 DATA_API_URL = "https://insightzz-analytics.com:8082/api/coalsampling/data-sync"
 UPTIME_API_URL = "https://insightzz-analytics.com:8082/api/coalsampling/{location}/uptime-sync".format(location="Dhar")
-BASE_FILE_PATH = os.environ.get('BASE_FILE_PATH', 'C:/Users/COAL_SAMPLING_1/PRODUCTION_CODE/COAL_SAMPLING/')
+BASE_FILE_PATH = os.environ.get('BASE_FILE_PATH', '/home/coal_sampling_vikram/VIKRAM_COAL_SAMPLING/PRODUCTION_CODE/COAL_SAMPLING')
 
 SYNC_INTERVAL = 600  # 10 minutes
 BATCH_SIZE = 5
@@ -119,7 +119,7 @@ def build_payload(row):
 def build_payload_uptime():
     # previous day
     target_date = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
-    file_path = os.path.join(BASE_FILE_PATH, "HEALTH_LOGS", f"{target_date}.csv")
+    file_path = os.path.join(BASE_FILE_PATH, "DEBUG", "HEALTH_LOGS", f"{target_date}.csv")
 
     if not os.path.exists(file_path):
         print(f"[UPTIME] No CSV found for {target_date}")

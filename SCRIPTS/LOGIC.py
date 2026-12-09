@@ -19,12 +19,12 @@ from DEPENDANT.LOGGING import initializeLogger
 
 
 # AI Model Initialization 
-BASE_FILE_PATH = os.environ.get('BASE_FILE_PATH', 'C:/Users/COAL_SAMPLING_1/PRODUCTION_CODE/COAL_SAMPLING/')
+BASE_FILE_PATH = os.environ.get('BASE_FILE_PATH', '/home/coal_sampling_vikram/VIKRAM_COAL_SAMPLING/PRODUCTION_CODE/COAL_SAMPLING')
 MODEL_CONFIG_PATH = BASE_FILE_PATH + 'MODEL/configs/COCO-InstanceSegmentation/mask_rcnn_R_101_FPN_3x.yaml'
 MODEL_PATH = BASE_FILE_PATH + 'MODEL/coal_sampling_model_27aug/'
 MODEL_FILE = 'model_final.pth'
 CLASS_JSON = BASE_FILE_PATH + 'MODEL/coal_sampling_model_27aug/coal_sampling_27aug.json'
-LOGS_PATH = BASE_FILE_PATH + "/LOGS/"
+LOGS_PATH = BASE_FILE_PATH + "/DEBUG/LOGS/"
 LEFT_LOGO_PATH = BASE_FILE_PATH + "/WEB_APP/static/logo/utcl.png"
 RIGHT_LOGO_PATH = BASE_FILE_PATH + "/WEB_APP/static/logo/insightzz_logo.png"
 
@@ -34,7 +34,7 @@ logger = initializeLogger("LOGIC_MANAGER", LOGS_PATH=LOGS_PATH)
 _inference_model = None
 
 THRESHOLD_RATIO = 2 / 3
-DEBUG_DIR = os.path.join(BASE_FILE_PATH, "TEMP_IMG")
+DEBUG_DIR = os.path.join(BASE_FILE_PATH, "DEBUG", "TEMP_IMG")
 DEBUG_SAVE_LATEST = True
 
 # Model is loaded once and reused (loading MASKRCNN repeatedly is expensive)

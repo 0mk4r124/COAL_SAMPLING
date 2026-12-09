@@ -60,10 +60,10 @@ from DEPENDANT.REPORT_UTILS import (
     cycle_window, fmt_duration, html_table, esc, HTML_FONT,
 )
 
-BASE_FILE_PATH = os.environ.get('BASE_FILE_PATH', 'C:/Users/COAL_SAMPLING_1/PRODUCTION_CODE/COAL_SAMPLING/')
-LOGS_PATH      = os.path.join(BASE_FILE_PATH, "LOGS")
-REPORT_DIR     = os.path.join(BASE_FILE_PATH, "REPORTS", "DAILY")
-STATE_FILE     = os.path.join(REPORT_DIR, "DAILY_REPORT_STATE.json")
+BASE_FILE_PATH = os.environ.get('BASE_FILE_PATH', '/home/coal_sampling_vikram/VIKRAM_COAL_SAMPLING/PRODUCTION_CODE/COAL_SAMPLING')
+LOGS_PATH      = os.path.join(BASE_FILE_PATH, "DEBUG", "LOGS")
+REPORT_DIR     = os.path.join(BASE_FILE_PATH, "DEBUG", "REPORTS", "DAILY")
+STATE_FILE     = os.path.join(REPORT_DIR, "DEBUG", "DAILY_REPORT_STATE.json")
 
 REPORT_TIME    = os.getenv("INSIGHTZZ_REPORT_TIME", "08:00")
 SITE_TAG       = os.getenv("MAIL_SITE_TAG", "COAL SAMPLING DHAR")

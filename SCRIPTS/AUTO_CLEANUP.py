@@ -44,9 +44,9 @@ from DEPENDANT.LOGGING import initializeLogger
 # CONFIG
 # ═══════════════════════════════════════════════════════════════════════════════
 
-BASE_FILE_PATH = os.environ.get('BASE_FILE_PATH', 'C:/Users/COAL_SAMPLING_1/PRODUCTION_CODE/COAL_SAMPLING/')
-LOGS_PATH      = os.path.join(BASE_FILE_PATH, "LOGS")
-STATE_FILE     = os.path.join(BASE_FILE_PATH, "AUTO_CLEANUP_STATE.json")
+BASE_FILE_PATH = os.environ.get('BASE_FILE_PATH', '/home/coal_sampling_vikram/VIKRAM_COAL_SAMPLING/PRODUCTION_CODE/COAL_SAMPLING')
+LOGS_PATH      = os.path.join(BASE_FILE_PATH, "DEBUG", "LOGS")
+STATE_FILE     = os.path.join(BASE_FILE_PATH,"DEBUG", "AUTO_CLEANUP_STATE.json")
 
 CLEANUP_TIME   = os.getenv("AUTO_CLEANUP_TIME", "23:00")
 try:
