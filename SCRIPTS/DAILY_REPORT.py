@@ -35,10 +35,21 @@ Env:
     INSIGHTZZ_REPORT_TIME  "08:00"
     DB_HOST / DB_USER / DB_PASSWORD / DB_NAME, AZURE_* (as every service)
 
-A state file (REPORTS/DAILY/DAILY_REPORT_STATE.json) records the last day
-mailed, so a restart never sends a day twice and a PC that was off at 08:00
+A state file (REPORTS/DAILY/DEBUG/DAILY_REPORT_STATE.json) records the last
+day mailed, so a restart never sends a day twice and a PC that was off at 08:00
 sends the missed report as soon as the service comes back up. A failed mail
 is retried every 15 minutes; the CSV is always written to REPORTS/DAILY first.
+
+Duplicate-mail guards (Dec 2026):
+  * the state file's own folder is created before saving - previously only
+    REPORTS/DAILY was created, the save into REPORTS/DAILY/DEBUG failed
+    silently, and the scheduler re-mailed the same day on every poll/restart
+  * the last mailed day is also kept in memory, so a failed state save can
+    never make this process mail the same day again
+  * only ONE scheduler may run per PC (lock file next to the state file); a
+    second copy waits instead of mailing
+  * a manual --now / --date run that mails yesterday records it in the state
+    file, so the 08:00 scheduler does not send it again
 """
 
 import os
@@ -64,6 +75,8 @@ BASE_FILE_PATH = os.environ.get('BASE_FILE_PATH', '/home/coal_sampling_vikram/VI
 LOGS_PATH      = os.path.join(BASE_FILE_PATH, "DEBUG", "LOGS")
 REPORT_DIR     = os.path.join(BASE_FILE_PATH, "DEBUG", "REPORTS", "DAILY")
 STATE_FILE     = os.path.join(REPORT_DIR, "DEBUG", "DAILY_REPORT_STATE.json")
+LOCK_FILE      = os.path.join(REPORT_DIR, "DEBUG", "DAILY_REPORT.lock")
+LOCK_RETRY_SECONDS = 60
 
 REPORT_TIME    = os.getenv("INSIGHTZZ_REPORT_TIME", "08:00")
 SITE_TAG       = os.getenv("MAIL_SITE_TAG", "COAL SAMPLING DHAR")
@@ -299,15 +312,76 @@ def _load_state() -> dict:
         return {}
 
 
-def _save_state(state: dict):
+def _save_state(state: dict) -> bool:
     try:
-        os.makedirs(REPORT_DIR, exist_ok=True)
+        # STATE_FILE lives in REPORT_DIR/DEBUG - create THAT folder. Creating
+        # only REPORT_DIR made every save fail, so the "already sent" mark was
+        # never written and the same day was mailed again.
+        os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
         tmp = STATE_FILE + ".part"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(state, f, indent=2)
         os.replace(tmp, STATE_FILE)
+        return True
     except Exception:
         _log(f"Could not save state:\n{traceback.format_exc()}", "error")
+        return False
+
+
+def _mark_sent(day: date, now: datetime | None = None) -> bool:
+    """Record `day` as mailed in the state file (never moves it backwards)."""
+    now   = now or datetime.now()
+    state = _load_state()
+    prev  = state.get("last_sent_for")
+    if prev and prev > day.isoformat():
+        return True
+    state["last_sent_for"] = day.isoformat()
+    state["sent_at"] = now.strftime("%Y-%m-%d %H:%M:%S")
+    return _save_state(state)
+
+
+# ── one scheduler per PC ──────────────────────────────────────────────────
+_lock_handle = None
+
+
+def _try_lock() -> bool:
+    """Non-blocking exclusive lock on LOCK_FILE, held for the process lifetime."""
+    global _lock_handle
+    if _lock_handle is not None:
+        return True
+    fh = None
+    try:
+        os.makedirs(os.path.dirname(LOCK_FILE), exist_ok=True)
+        fh = open(LOCK_FILE, "a+")
+        if os.name == "nt":
+            import msvcrt
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        if fh:
+            fh.close()
+        return False
+    _lock_handle = fh
+    return True
+
+
+def _wait_for_lock():
+    """
+    Another DAILY_REPORT scheduler already runs on this PC: wait (do not exit,
+    or the service manager would restart us every 5 s) until it goes away.
+    """
+    warned = False
+    while not _try_lock():
+        if not warned:
+            _log(f"Another Daily Report scheduler is already running on this PC "
+                 f"(lock {LOCK_FILE}) - this copy will NOT mail; waiting.", "warning")
+            warned = True
+        time.sleep(LOCK_RETRY_SECONDS)
+    if warned:
+        _log("Lock acquired - this copy is now the active scheduler")
 
 
 def _report_time_today(now: datetime) -> datetime:
@@ -319,8 +393,10 @@ def _report_time_today(now: datetime) -> datetime:
 
 
 def scheduler_loop():
+    _wait_for_lock()
     _log(f"Started - daily report at {REPORT_TIME}, state file {STATE_FILE}")
     next_retry = None
+    sent_for   = None          # in-memory copy: survives a failed state save
 
     while True:
         try:
@@ -328,14 +404,16 @@ def scheduler_loop():
             day   = (now - timedelta(days=1)).date()        # report covers yesterday
             state = _load_state()
             due   = now >= _report_time_today(now)
-            done  = state.get("last_sent_for") == day.isoformat()
+            done  = (state.get("last_sent_for") == day.isoformat()
+                     or sent_for == day.isoformat())
 
             if due and not done and (next_retry is None or now >= next_retry):
                 ok = run_report(day, day, send=True)
                 if ok:
-                    state["last_sent_for"] = day.isoformat()
-                    state["sent_at"] = now.strftime("%Y-%m-%d %H:%M:%S")
-                    _save_state(state)
+                    sent_for = day.isoformat()
+                    if not _mark_sent(day, now):
+                        _log("Report mailed but the state file could not be saved - "
+                             "this process will not resend it; a restart might", "warning")
                     next_retry = None
                 else:
                     next_retry = now + timedelta(minutes=RETRY_MINUTES)
@@ -368,6 +446,11 @@ def main():
         else:
             d0 = d1 = (datetime.now() - timedelta(days=1)).date()
         ok = run_report(d0, d1, send=not args.no_mail)
+        # A manual mail of yesterday counts as the scheduled one, so the 08:00
+        # scheduler does not send the same day again.
+        yesterday = (datetime.now() - timedelta(days=1)).date()
+        if ok and not args.no_mail and d0 == d1 == yesterday:
+            _mark_sent(d0)
         raise SystemExit(0 if ok else 1)
 
     scheduler_loop()
