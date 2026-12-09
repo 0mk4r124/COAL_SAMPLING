@@ -174,9 +174,9 @@ def serve_file(request):
 def live_ip_camera(request):
     try: 
         camera_paths = [
-            "/home/coal_sampling_vikram/VIKRAM_COAL_SAMPLING/PRODUCTION_CODE/COAL_SAMPLING/DEBUG/TEMP_IMG/CAM1_REDUCED.jpg",
-            "/home/coal_sampling_vikram/VIKRAM_COAL_SAMPLING/PRODUCTION_CODE/COAL_SAMPLING/DEBUG/TEMP_IMG/CAM2_REDUCED.jpg",
             "/home/coal_sampling_vikram/VIKRAM_COAL_SAMPLING/PRODUCTION_CODE/COAL_SAMPLING/DEBUG/TEMP_IMG/CAM3_REDUCED.jpg",
+            "/home/coal_sampling_vikram/VIKRAM_COAL_SAMPLING/PRODUCTION_CODE/COAL_SAMPLING/DEBUG/TEMP_IMG/CAM2_REDUCED.jpg",
+            "/home/coal_sampling_vikram/VIKRAM_COAL_SAMPLING/PRODUCTION_CODE/COAL_SAMPLING/DEBUG/TEMP_IMG/CAM1_REDUCED.jpg",
         ]
         # camera_paths = [
         #     "/home/deepali/OMKAR/CODES/COAL_SAMPLING/COAL_SAMPLING/TEMP_IMG/CAM1/CAM1_1774424054126.jpg",

@@ -12,7 +12,7 @@ LOGS_PATH = BASE_FILE_PATH + "DEBUG/" + "LOGS/"
 # Initialize logger
 logger = initializeLogger("PLC_SAMPLER", LOGS_PATH=LOGS_PATH)
 
-PLC_IP = "192.168.1.1"
+PLC_IP = "192.168.0.1"
 
 DB_READ_1 = 24
 DB_READ_2 = 20
