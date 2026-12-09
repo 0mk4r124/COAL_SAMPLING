@@ -173,21 +173,47 @@ def _atomic_imwrite(img, path: str) -> bool:
     MAIN_MANAGER copies TEMP_IMG/CAM*_REDUCED.jpg while these threads rewrite
     them once a second. os.replace is atomic within a filesystem, so a reader
     sees either the old frame or the new one, never a half-written file.
+
+    The frame is encoded in memory with cv2.imencode rather than written with
+    cv2.imwrite. imwrite selects its encoder from the file extension, so
+    writing to a temp name ending in .tmp fails with "could not find a writer
+    for the specified extension". imencode takes the extension explicitly, so
+    the temp filename no longer has to carry it.
     """
+    tmp = None
     try:
         d = os.path.dirname(path)
         os.makedirs(d, exist_ok=True)
-        tmp = os.path.join(d, f".{os.path.basename(path)}.tmp")
-        ok = cv2.imwrite(tmp, img, [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
+
+        ext = os.path.splitext(path)[1] or ".jpg"
+        params = ([int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY]
+                  if ext.lower() in (".jpg", ".jpeg") else [])
+
+        ok, buf = cv2.imencode(ext, img, params)
         if not ok:
-            if os.path.exists(tmp):
-                os.remove(tmp)
-            logger.error(f"imwrite returned False for {path}")
+            logger.error(f"imencode failed for {path}")
             return False
+
+        # Unique temp name: write_sync runs on command threads alongside the
+        # writer thread, so two writers must never share a temp file.
+        tmp = os.path.join(
+            d, f".{os.path.basename(path)}.{os.getpid()}.{threading.get_ident()}.tmp"
+        )
+        with open(tmp, "wb") as fh:
+            fh.write(buf.tobytes())
+            fh.flush()
+            os.fsync(fh.fileno())
+
         os.replace(tmp, path)
         return True
+
     except Exception as e:
         logger.error(f"atomic write failed {path}: {e}", exc_info=True)
+        if tmp:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
         return False
 
 
