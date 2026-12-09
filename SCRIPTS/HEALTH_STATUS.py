@@ -10,7 +10,7 @@ DB_CONFIG = {
     "host": "localhost",
     "user": "root",
     "password": "insightzz@123",
-    "database": "COAL_SAMPLING_DHAR",
+    "database": "COAL_SAMPLING_VIKRAM",
     "cursorclass": pymysql.cursors.DictCursor
 }
 

@@ -25,11 +25,11 @@ Y_LEFT_SENSOR_FB = 4
 Y_RIGHT_SENSOR_FB = 6
 Z_UP_SENSOR_FB = 8
 Z_DOWN_SENSOR_FB = 10
-EMERGENCY_STOP = 14
-AUTO_MANUAL = 16
-CYCLE_COMPLETE = 18
+EMERGENCY_STOP = 48
+AUTO_MANUAL = 46
+CYCLE_COMPLETE = 40
 CYCLE_STATUS = 20
-MATERIAL_HARD_STATUS = 22   # NEW: DB24.22 — 1 = hard material hit during this cycle
+MATERIAL_HARD_STATUS = 42   # NEW: DB24.22 — 1 = hard material hit during this cycle
 
 # OUTPUT OFFSETS
 CYCLE_START = 0
@@ -231,7 +231,7 @@ class SamplerController:
         try:
             while True:
                 emergency = self.plc.readIntFromPLC(self.client, EMERGENCY_STOP)
-                if emergency == 0:
+                if emergency == 1:
                     print(f"[PLC_SAMPLER] Emergency stop activated, cannot move to home")
                     self.reset()
                     return False
@@ -254,7 +254,7 @@ class SamplerController:
 
             while True:
                 emergency = self.plc.readIntFromPLC(self.client, EMERGENCY_STOP)
-                if emergency == 0:
+                if emergency == 1:
                     print(f"[PLC_SAMPLER] Emergency stop activated, cannot move to home")
                     self.reset()
                     return False
@@ -277,7 +277,7 @@ class SamplerController:
 
             while True:
                 emergency = self.plc.readIntFromPLC(self.client, EMERGENCY_STOP)
-                if emergency == 0:
+                if emergency == 1:
                     print(f"[PLC_SAMPLER] Emergency stop activated, cannot move to home")
                     self.reset()
                     return False
@@ -310,7 +310,7 @@ class SamplerController:
             start_time = time.time()
             while (time.time() - start_time) < duration:
                 emergency = self.plc.readIntFromPLC(self.client, EMERGENCY_STOP)
-                if emergency == 0:
+                if emergency == 1:
                     print(f"[PLC_SAMPLER] Emergency stop activated, cannot move to home")
                     self.reset()
                     return False
@@ -345,7 +345,7 @@ class SamplerController:
             start_time = time.time()
             while (time.time() - start_time) < duration:
                 emergency = self.plc.readIntFromPLC(self.client, EMERGENCY_STOP)
-                if emergency == 0:
+                if emergency == 1:
                     print(f"[PLC_SAMPLER] Emergency stop activated, cannot move to home")
                     self.reset()
                     return False
@@ -380,7 +380,7 @@ class SamplerController:
             start_time = time.time()
             while (time.time() - start_time) < duration:
                 emergency = self.plc.readIntFromPLC(self.client, EMERGENCY_STOP)
-                if emergency == 0:
+                if emergency == 1:
                     print(f"[PLC_SAMPLER] Emergency stop activated, cannot move to home")
                     self.reset()
                     return False
@@ -415,7 +415,7 @@ class SamplerController:
             start_time = time.time()
             while (time.time() - start_time) < duration:
                 emergency = self.plc.readIntFromPLC(self.client, EMERGENCY_STOP)
-                if emergency == 0:
+                if emergency == 1:
                     print(f"[PLC_SAMPLER] Emergency stop activated, cannot move to home")
                     self.reset()
                     return False
@@ -499,7 +499,7 @@ class SamplerController:
 
             while x_active or y_active:
                 emergency = self.plc.readIntFromPLC(self.client, EMERGENCY_STOP)
-                if emergency == 0:
+                if emergency == 1:
                     print(f"[PLC_SAMPLER] Emergency stop activated during move")
                     logger.warning("Emergency stop activated during simultaneous move")
                     self.plc.writeIntToPLC(self.client, x_out, 0)
@@ -720,7 +720,7 @@ class SamplerController:
                 self.plc.writeIntToPLC(self.client, HEARTBIT, 1)
 
                 # Detect transition from emergency (0) to cleared (1)
-                if self._emergency_state_last == 0 and emergency == 1:
+                if self._emergency_state_last == 1 and emergency == 0:
                     print("[PLC_SAMPLER] Emergency stop has been cleared!")
                     logger.debug("Emergency stop has been cleared!")
                     self.mqtt.publish(TOPIC_OUT, {"status": "emergency_cleared"})
@@ -751,7 +751,7 @@ class SamplerController:
             if not self.plc.writeIntToPLC(self.client, HEARTBIT, 1): break
 
             self._emergency_state_last = self.plc.readIntFromPLC(self.client, EMERGENCY_STOP)
-            if self._emergency_state_last == 0:
+            if self._emergency_state_last == 1:
                 print(f"[PLC_SAMPLER] Emergency stop activated, cannot move to home")
                 logger.warning("Emergency stop activated — resetting outputs and waiting for clearance")
                 self.mqtt.publish(TOPIC_OUT, {"status": "emergency_stop", "msg": "Code stopped manually due to emergency !"})
@@ -803,7 +803,7 @@ class SamplerController:
                     # Live emergency verification for the manager — answers with
                     # the ACTUAL current state so stale queued messages can't
                     # deadlock the manager's emergency-wait state.
-                    if self.check_emergency() == 1:
+                    if self.check_emergency() == 0:
                         self.mqtt.publish(TOPIC_OUT, {"status": "emergency_cleared"})
                     else:
                         self.mqtt.publish(TOPIC_OUT, {"status": "emergency_stop"})
@@ -866,7 +866,7 @@ class SamplerController:
                     logger.debug("sample_cycle_complete pushed to manager")
 
             self._emergency_state_last = self.plc.readIntFromPLC(self.client, EMERGENCY_STOP)
-            if self._emergency_state_last == 0:
+            if self._emergency_state_last == 1:
                 print(f"[PLC_SAMPLER] Emergency stop activated, cannot move to home")
                 logger.warning("Emergency stop activated — resetting outputs and waiting for clearance")
                 self.mqtt.publish(TOPIC_OUT, {"status": "emergency_stop", "msg": "Code stopped manually due to emergency !"})
@@ -877,7 +877,7 @@ class SamplerController:
             time.sleep(0.5)
 
 def main():
-    total_x = 33
+    total_x = 35
     total_y = 13
 
     while True:

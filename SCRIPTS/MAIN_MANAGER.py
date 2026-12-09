@@ -51,7 +51,7 @@ from LOGIC import (
 DB_HOST = "127.0.0.1"
 DB_USER = "root"
 DB_PASS = "insightzz@123"
-DB_NAME = "COAL_SAMPLING_DHAR"
+DB_NAME = "COAL_SAMPLING_VIKRAM"
 
 # ── Tuning ────────────────────────────────────────────────────────────────────
 DB_POLL_SEC     = 10 # Poll DB every x seconds while waiting for entry after RFID read
