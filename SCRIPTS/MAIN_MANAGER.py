@@ -111,12 +111,12 @@ ALT_MIN_SHIFT = 12   # Minimum move away from the blocked point on a retry
 
 BLOCKING_REASONS = ("AI_OBSTRUCTION", "HARD_MATERIAL")
 
-BASE_FILE_PATH = os.environ.get('BASE_FILE_PATH', 'C:/Users/COAL_SAMPLING_1/PRODUCTION_CODE/COAL_SAMPLING/')
-TEMP_IMG_PATH = os.path.join(BASE_FILE_PATH, "TEMP_IMG")
-RAW_IMG_PATH = os.path.join(BASE_FILE_PATH, "RAW_IMG")
-RESULT_IMG_PATH = os.path.join(BASE_FILE_PATH, "RESULT")
+BASE_FILE_PATH = os.environ.get('BASE_FILE_PATH', '/home/coal_sampling_vikram/VIKRAM_COAL_SAMPLING/PRODUCTION_CODE/COAL_SAMPLING')
+TEMP_IMG_PATH = os.path.join(BASE_FILE_PATH,"DEBUG", "TEMP_IMG")
+RAW_IMG_PATH = os.path.join(BASE_FILE_PATH,"DEBUG", "RAW_IMG")
+RESULT_IMG_PATH = os.path.join(BASE_FILE_PATH,"DEBUG", "RESULT")
 INF_IMG = os.path.join(BASE_FILE_PATH, "INF")
-LOGS_PATH = os.path.join(BASE_FILE_PATH, "LOGS")
+LOGS_PATH = os.path.join(BASE_FILE_PATH,"DEBUG", "LOGS")
 
 TOPIC_DECISION = "manager/decision"
 IN_TOPICS = (
