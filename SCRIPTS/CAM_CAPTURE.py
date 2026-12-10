@@ -117,9 +117,9 @@ STREAM_TYPE = int(os.environ.get("CAM_STREAM_TYPE", "0"))
 
 # CAM2 and CAM3 are mirrored, matching the previous implementation.
 _ALL_CAM_CONFIGS = {
-    "CAM1": _cam_cfg("CAM1", "192.168.0.101", flip=True),
-    "CAM2": _cam_cfg("CAM2", "192.168.0.102", flip=True),
-    "CAM3": _cam_cfg("CAM3", "192.168.0.103", flip=True),
+    "CAM2": _cam_cfg("CAM2", "192.168.0.102", flip=False),
+    "CAM3": _cam_cfg("CAM3", "192.168.0.103", flip=False),
+    "CAM1": _cam_cfg("CAM1", "192.168.0.101", flip=False),
 }
 
 # Derived rather than hardcoded: a disabled camera can then never raise a
