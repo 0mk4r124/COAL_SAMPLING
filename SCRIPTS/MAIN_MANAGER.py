@@ -64,6 +64,7 @@ CLOSE_CYCLE_WAIT_TIME = 45    # Wait 0.45 minute AFTER auger is home + CYCLE_COM
 FINAL_HOME_TIMEOUT    = 120   # Max wait for the auger to come home by itself after the last cycle
 HOME_POLL_SEC         = 2     # How often to poll the home FBs / CYCLE_COMPLETE tag
 SET_BUCKET_WAIT_TIMEOUT = 120 # Wait up to x seconds for bucket set confirmation before aborting
+TURN_TABLE_BUCKETS = 8 # Number of buckets on the turntable (valid bucket numbers: 1..TURN_TABLE_BUCKETS)
 MOVEMENT_DURATION = 2 # Duration to move in each direction during auger position confirmation loops (in seconds)
 
 # ── AI auger position confirmation (before cycle start) ───────────────────────
@@ -412,6 +413,10 @@ def db_resolve_bucket(rfid: str, vendor_code: str) -> int:
 
             if bucket:
                 bucket = int(bucket)
+                # Ignore bucket numbers that don't exist on the turntable
+                # (e.g. 9/10 logged before the switch to 8 buckets)
+                if not 1 <= bucket <= TURN_TABLE_BUCKETS:
+                    continue
                 used_buckets.add(bucket)
 
                 # Same vendor → reuse bucket
@@ -423,12 +428,12 @@ def db_resolve_bucket(rfid: str, vendor_code: str) -> int:
             return vendor_bucket
 
         # Next free bucket
-        for i in range(1, 11):
+        for i in range(1, TURN_TABLE_BUCKETS + 1):
             if i not in used_buckets:
                 return i
 
         # Wrap around
-        return (max(used_buckets) % 10) + 1
+        return (max(used_buckets) % TURN_TABLE_BUCKETS) + 1
 
     except Exception as e:
         print(f"[DB] db_resolve_bucket error: {e}")

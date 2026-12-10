@@ -486,7 +486,7 @@ class DashboardTab(QWidget):
         bucket_lbl = QLabel("Set Bucket:")
         bucket_lbl.setStyleSheet("color: white; font-weight: bold;")
         self.bucket_spin = QSpinBox()
-        self.bucket_spin.setRange(1, 10)
+        self.bucket_spin.setRange(1, 8)  # turntable has 8 buckets
         self.bucket_spin.setValue(1)
         self.bucket_spin.setFixedWidth(70)
         self.bucket_spin.setStyleSheet(
