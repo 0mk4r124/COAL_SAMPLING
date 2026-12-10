@@ -7,7 +7,7 @@ from DEPENDANT.MQTT import MQTT
 from DEPENDANT.LOGGING import initializeLogger
 
 BASE_FILE_PATH = os.environ.get('BASE_FILE_PATH', '/home/coal_sampling_vikram/VIKRAM_COAL_SAMPLING/PRODUCTION_CODE/COAL_SAMPLING')
-LOGS_PATH = BASE_FILE_PATH + "DEBUG/" + "LOGS/"
+LOGS_PATH = BASE_FILE_PATH + "/DEBUG/LOGS/"
 
 # Initialize logger
 logger = initializeLogger("PLC_SAMPLER", LOGS_PATH=LOGS_PATH)

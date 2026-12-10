@@ -74,8 +74,8 @@ from DEPENDANT.REPORT_UTILS import (
 BASE_FILE_PATH = os.environ.get('BASE_FILE_PATH', '/home/coal_sampling_vikram/VIKRAM_COAL_SAMPLING/PRODUCTION_CODE/COAL_SAMPLING')
 LOGS_PATH      = os.path.join(BASE_FILE_PATH, "DEBUG", "LOGS")
 REPORT_DIR     = os.path.join(BASE_FILE_PATH, "DEBUG", "REPORTS", "DAILY")
-STATE_FILE     = os.path.join(REPORT_DIR, "DEBUG", "DAILY_REPORT_STATE.json")
-LOCK_FILE      = os.path.join(REPORT_DIR, "DEBUG", "DAILY_REPORT.lock")
+STATE_FILE     = os.path.join(REPORT_DIR, "DAILY_REPORT_STATE.json")
+LOCK_FILE      = os.path.join(REPORT_DIR, "DAILY_REPORT.lock")
 LOCK_RETRY_SECONDS = 60
 
 REPORT_TIME    = os.getenv("INSIGHTZZ_REPORT_TIME", "08:00")
