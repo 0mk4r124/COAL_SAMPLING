@@ -15,11 +15,11 @@ DB_CONFIG = {
     "host": "localhost",
     "user": "root",
     "password": "insightzz@123",
-    "database": "COAL_SAMPLING_DHAR"
+    "database": "COAL_SAMPLING_VIKRAM"
 }
 
 DATA_API_URL = "https://insightzz-analytics.com:8082/api/coalsampling/data-sync"
-UPTIME_API_URL = "https://insightzz-analytics.com:8082/api/coalsampling/{location}/uptime-sync".format(location="Dhar")
+UPTIME_API_URL = "https://insightzz-analytics.com:8082/api/coalsampling/{location}/uptime-sync".format(location="Vikram")
 BASE_FILE_PATH = os.environ.get('BASE_FILE_PATH', '/home/coal_sampling_vikram/VIKRAM_COAL_SAMPLING/PRODUCTION_CODE/COAL_SAMPLING')
 
 SYNC_INTERVAL = 600  # 10 minutes
@@ -104,7 +104,7 @@ def to_minutes(s):
 # -------- BUILD PAYLOAD --------
 def build_payload(row):
     return {
-        "projectLocation": "Dhar",
+        "projectLocation": "Vikram",
         "UID": row["UID"],
         "RFIDS": row["RFIDS"],
         "VEHICLE_NUM": row.get("vehicle_number"),
