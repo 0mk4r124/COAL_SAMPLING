@@ -251,7 +251,9 @@ def add_vehicle(request):
             vendor_obj.save()
 
         # Create or update vehicle
-        rfid_key = build_rfid_key(rfid)
+        # Store exactly what MAIN_MANAGER logged in VEHICLE_LOGS.RFIDS and polls for.
+        # Re-keying here re-sorts "UID|TAG" and breaks the match.
+        rfid_key = (rfid or "").strip()
 
         VEHICLE_MASTER.objects.update_or_create(
             rfid=rfid_key,
@@ -714,7 +716,7 @@ def get_current_status(request):
         last_error_uid   = last_significant.uid if retake_available else None
 
         # 1. Get active vehicle
-        current_vehicle = VEHICLE_LOGS.objects.filter(status="IN_PROGRESS").first()
+        current_vehicle = VEHICLE_LOGS.objects.filter(status="IN_PROGRESS").order_by("-id").first()
 
         if not current_vehicle:
             return JsonResponse({
@@ -738,7 +740,7 @@ def get_current_status(request):
         vendor_obj = None
 
         # 2. Extract RFIDs
-        rfid_key =  rfid_key = build_rfid_key(current_vehicle.rfids, current_vehicle.uid)
+        rfid_key = (current_vehicle.rfids or "").strip()
         vehicle_obj = VEHICLE_MASTER.objects.filter(rfid=rfid_key).first()
 
         # 3. Find first matching RFID
@@ -972,11 +974,11 @@ def print_current_vehicle(request):
     if request.method != "POST":
         return JsonResponse({"success": False, "error": "Invalid request method"}, status=405)
     try:
-        current_vehicle = VEHICLE_LOGS.objects.filter(status="IN_PROGRESS").first()
+        current_vehicle = VEHICLE_LOGS.objects.filter(status="IN_PROGRESS").order_by("-id").first()
         if not current_vehicle:
             return JsonResponse({"success": False, "error": "No vehicle currently in progress"}, status=404)
 
-        rfid_key    = build_rfid_key(current_vehicle.rfids, current_vehicle.uid)
+        rfid_key    = (current_vehicle.rfids or "").strip()
         vehicle_obj = VEHICLE_MASTER.objects.filter(rfid=rfid_key).first()
         vendor_obj  = None
         if vehicle_obj:
