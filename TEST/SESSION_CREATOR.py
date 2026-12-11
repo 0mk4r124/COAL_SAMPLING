@@ -11,7 +11,10 @@ def main():
     mq = MQTT("RFID_READER")
     mq.subscribe(TOPIC_IN)  
 
-    session_uid   = f"TEST_{datetime.now().strftime('%Y%m%d%H%M%S')}"
+    # session_uid   = f"TEST_{datetime.now().strftime('%Y%m%d%H%M%S')}"
+    session_uid = datetime.now().strftime('%Y%m%d%H%M%S')
+
+
     payload = {
         "uid" : session_uid,
         "rfids" : list(rfids),

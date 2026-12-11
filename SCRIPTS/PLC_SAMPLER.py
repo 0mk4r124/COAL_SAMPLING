@@ -958,7 +958,7 @@ TOPIC_OUT = "plc_sampler/status"
 #                it home from here and reports cycle_complete = 1
 #
 # Set back to True to restore normal sampling.
-Z_MOVEMENT_ENABLED = False
+Z_MOVEMENT_ENABLED = True
 
 class SamplerController:
 
