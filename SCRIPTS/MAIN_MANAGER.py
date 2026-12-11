@@ -85,6 +85,14 @@ HARD_MATERIAL_CONSECUTIVE_LIMIT = 2
 # If nobody answers the popup, default to MANUAL (see the note in the handler)
 HARD_DECISION_TIMEOUT = 600     # 10 minutes
 
+# ── Vehicle presence confirmation (single sensor) ─────────────────────────────
+# Only one presence sensor (TRUCK_PRESENT2). When it sees the truck, the
+# dashboard asks the operator "Vehicle is present — YES?". No answer within
+# this window and the truck is rejected (session closed as ERROR).
+# Keep in step with VEHICLE_CONFIRM_TIMEOUT in WEB_APP/api/views.py.
+VEHICLE_CONFIRM_TIMEOUT  = 300   # 5 minutes
+VEHICLE_CONFIRM_DECISION = "VEHICLE_CONFIRMED"   # value the web app writes to PLC_COMM.AI_DECISION
+
 # ── Sample image collection (training data) ───────────────────────────────────
 SAMPLE_CAPTURE_ENABLED  = False
 SAMPLE_CAPTURE_CAMS     = ("CAM1", "CAM2", "CAM3")
@@ -372,6 +380,7 @@ class State(Enum):
     ERROR                    = auto()
     AI_BLOCKED_WAIT          = auto()
     HARD_BLOCKED_WAIT        = auto()
+    VEHICLE_CONFIRM_WAIT     = auto()
 
 # ── Database helpers ──────────────────────────────────────────────────────────
 def _db_connect():
@@ -789,6 +798,7 @@ class Manager:
         State.ERROR                : "_handle_error",
         State.AI_BLOCKED_WAIT      : "_handle_ai_blocked_wait",
         State.HARD_BLOCKED_WAIT    : "_handle_hard_blocked_wait",
+        State.VEHICLE_CONFIRM_WAIT : "_handle_vehicle_confirm_wait",
     }
 
     def __init__(self):
@@ -819,6 +829,7 @@ class Manager:
         self._ai_blocked_pos   = None    # position the AI rejected (for logging)
         self._ai_block_count   = 0       # how many times the AI has blocked this session
         self._session_pdf_url  = ""      # secured PDF/QR url resolved this session (for mail)
+        self._presence_confirmed = False # operator said YES on the vehicle-present popup
         # self._stop_sample_capture()
         self._capture_stop   = None
         self._capture_thread = None
@@ -1698,6 +1709,17 @@ class Manager:
             return
         
         if msg.get("status") == "truck_present":
+            # Single sensor: ask the operator to confirm before going further.
+            # Once confirmed (flag kept for the whole session, so an emergency
+            # resume to VEHICLE_PLACEMENT does not ask again) fall through.
+            if not self._presence_confirmed:
+                print("[MANAGER] Vehicle presence detected — waiting for operator confirmation ")
+                logger.info(f"Vehicle presence detected {self.uid} — waiting for operator confirmation "
+                            f"(timeout {VEHICLE_CONFIRM_TIMEOUT}s)")
+                db_clear_decision(self.uid)          # ignore any stale choice
+                self._goto(State.VEHICLE_CONFIRM_WAIT)
+                return
+
             print("[MANAGER] Truck placement confirmed.")
             # Check for AUTO/MANUAL signal
             self._sampler(action="auto_manual")
@@ -1722,6 +1744,55 @@ class Manager:
 
         self._barrier(action="check_truck")
         time.sleep(3)
+
+    def _handle_vehicle_confirm_wait(self):
+        """
+        The single presence sensor (TRUCK_PRESENT2) sees a truck. The dashboard
+        shows "Vehicle presence detected — vehicle is present" with a YES
+        button; the web app writes VEHICLE_CONFIRMED into PLC_COMM.AI_DECISION.
+
+          YES within VEHICLE_CONFIRM_TIMEOUT -> back to VEHICLE_PLACEMENT, which
+                                                carries on as before (auto/manual
+                                                check, red signal, close barrier)
+          no answer                          -> truck rejected: session closed
+                                                as ERROR, devices reset the same
+                                                way as the ERROR state
+        """
+        decision = db_read_decision(self.uid)
+        if decision:
+            db_clear_decision(self.uid)          # consume it exactly once
+
+        if decision == VEHICLE_CONFIRM_DECISION:
+            print("[MANAGER] Operator confirmed vehicle presence — continuing placement")
+            logger.info(f"Operator confirmed vehicle presence {self.uid} after {self._elapsed():.0f}s")
+            self._presence_confirmed = True
+            self._flush_topic("plc_barrier/status")   # drop stale truck_present replies
+            self._barrier(action="check_truck")
+            time.sleep(1)
+            self._goto(State.VEHICLE_PLACEMENT)
+            return
+
+        if decision:
+            print(f"[MANAGER] Ignoring unexpected decision in VEHICLE_CONFIRM_WAIT: {decision}")
+            logger.warning(f"Ignoring unexpected decision in VEHICLE_CONFIRM_WAIT: {decision}")
+
+        if self._elapsed() > VEHICLE_CONFIRM_TIMEOUT:
+            reason = (f"Vehicle presence not confirmed within "
+                      f"{VEHICLE_CONFIRM_TIMEOUT // 60} min — truck rejected")
+            print(f"[MANAGER] {reason}")
+            logger.warning(f"{reason} ({self.uid})")
+            # Same device clean-up as _handle_error, but keep the real reason
+            # in VEHICLE_LOGS.ERROR_MESSAGE instead of the generic one.
+            self._printer(action="stop")
+            self._cam(action="reset")
+            self._barrier(action="close_barrier")
+            self._sampler(action="reset")
+            self._reset(reason)
+            return
+
+        print(f"[MANAGER] Waiting for operator to confirm vehicle presence "
+              f"({VEHICLE_CONFIRM_TIMEOUT - self._elapsed():.0f}s left)")
+        time.sleep(2)
 
     def _handle_red_signal(self):
         # (kept for completeness — red signal is normally sent inline)
@@ -2451,6 +2522,7 @@ class Manager:
         self._hard_retries     = 0
         self._consecutive_hard = 0     # a good sample breaks the streak
         self._avoid_points     = []    # blocked ground is per-vehicle, not global
+        self._presence_confirmed = False
         self._stop_sample_capture()
         self._capture_stop   = None
         self._capture_thread = None

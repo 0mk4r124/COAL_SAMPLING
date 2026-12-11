@@ -212,15 +212,18 @@ class BarrierController:
             raise
 
     def truck_present(self):
+        """
+        Vikram has ONE presence sensor (TRUCK_PRESENT2). TRUCK_PRESENT1 is not
+        wired here, so it is no longer read. A single sensor can't prove the
+        truck is fully on the platform, so MAIN_MANAGER asks the operator to
+        confirm on the dashboard (VEHICLE_CONFIRM_WAIT) before it proceeds.
+        """
         present = False
         try:
+            sensor_bit = self.plc.readIntFromPLC(self.client, TRUCK_PRESENT2)
+            logger.debug(f"Truck presence sensor (TRUCK_PRESENT2): {sensor_bit}")
 
-            # first_bit = self.plc.readIntFromPLC(self.client, TRUCK_PRESENT1)
-            first_bit = 1
-            second_bit = self.plc.readIntFromPLC(self.client, TRUCK_PRESENT2)
-            logger.debug(f"Truck presence bits: {first_bit}, {second_bit}")
-
-            if first_bit == 1 and second_bit == 1:
+            if sensor_bit == 1:
                 present = True
             
         except Exception as e:

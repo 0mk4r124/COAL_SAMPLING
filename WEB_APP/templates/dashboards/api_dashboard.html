@@ -660,6 +660,51 @@
     </div>
 </div>
 
+<!-- Vehicle Presence Detected — operator confirmation (5 min window) -->
+<div class="modal fade" id="vehicleConfirmModal" tabindex="-1" aria-hidden="true"
+     data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-5 border-success">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title fw-bold">
+                    <i class="fas fa-truck"></i> VEHICLE PRESENCE DETECTED
+                </h5>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-success">
+                    <strong>The presence sensor has detected a vehicle on the platform.</strong>
+                </div>
+                <p class="fs-5">
+                    Please check that the vehicle is present and correctly placed,
+                    then click <strong>YES</strong> to continue sampling.
+                </p>
+                <p class="fs-6 mb-1"><strong id="vehicleConfirmVehicle" class="text-dark"></strong></p>
+                <div class="d-flex align-items-center gap-3 mt-3">
+                    <span class="fs-6 text-muted">Time left to confirm:</span>
+                    <span class="fs-3 fw-bold text-danger" id="vehicleConfirmCountdown">05:00</span>
+                </div>
+                <div class="progress mt-2" style="height: 8px;">
+                    <div class="progress-bar bg-success" id="vehicleConfirmProgress"
+                         data-total="300" style="width: 100%;"></div>
+                </div>
+                <div class="alert alert-danger mt-3 mb-0 d-none" id="vehicleConfirmExpired">
+                    <strong>Time expired.</strong> The vehicle was not confirmed and will not be accepted.
+                </div>
+                <p class="fs-6 text-muted mt-3 mb-0">
+                    If nobody confirms within 5 minutes, the truck is <strong>rejected</strong>
+                    and this session is closed.
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-success btn-lg" id="vehicleConfirmBtn"
+                        onclick="handleVehicleConfirm()">
+                    <i class="fas fa-check"></i> YES — Vehicle Is Present
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- AI Position Blocked — operator decision required -->
 <div class="modal fade" id="aiBlockedModal" tabindex="-1" aria-hidden="true"
      data-bs-backdrop="static" data-bs-keyboard="false">

@@ -29,6 +29,12 @@ let aiBlockedUID    = null;
 let hardModalOpen     = false;
 let hardModalInstance = null;
 let hardBlockedUID    = null;
+let vehicleConfirmOpen      = false;
+let vehicleConfirmInstance  = null;
+let vehicleConfirmUID       = null;
+let vehicleConfirmRemaining = 0;      // seconds, re-anchored on every poll
+let vehicleConfirmAt        = 0;      // Date.now() of that anchor
+let vehicleConfirmTimer     = null;
 
 function getCookie(name) {
     let cookieValue = null;
@@ -56,6 +62,15 @@ let waitModalOpen = false;
 
 function handleBlockingState(data) {
     const modalEl = document.getElementById('waitModal');
+
+    if (data.status === "blocked" && data.reason === "VEHICLE_CONFIRM") {
+        showVehicleConfirmModal(data);
+        return true;
+    }
+    // Manager moved on (operator said YES, or the 5 min window ran out)
+    if (vehicleConfirmOpen && data.reason !== "VEHICLE_CONFIRM") {
+        hideVehicleConfirmModal();
+    }
 
     if (data.status === "blocked" && data.reason === "HARD_MATERIAL_BLOCKED") {
         showHardMaterialModal(data);
@@ -1071,6 +1086,123 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 // ════════════════════════════════════════════════════════════════════════════
+// VEHICLE PRESENCE — operator confirmation (single sensor, 5 min window)
+// ════════════════════════════════════════════════════════════════════════════
+
+const VEHICLE_CONFIRM_BTN_HTML = '<i class="fas fa-check"></i> YES — Vehicle Is Present';
+
+function vehicleConfirmSecondsLeft() {
+    const gone = Math.floor((Date.now() - vehicleConfirmAt) / 1000);
+    return Math.max(0, vehicleConfirmRemaining - gone);
+}
+
+function tickVehicleConfirm() {
+    const left = vehicleConfirmSecondsLeft();
+    const el   = document.getElementById('vehicleConfirmCountdown');
+    if (el) el.textContent = fmtMMSS(left);
+
+    const bar = document.getElementById('vehicleConfirmProgress');
+    const total = Number(bar && bar.dataset.total) || 300;
+    if (bar) bar.style.width = Math.round((left / total) * 100) + '%';
+
+    const btn = document.getElementById('vehicleConfirmBtn');
+    const note = document.getElementById('vehicleConfirmExpired');
+    if (left <= 0) {
+        if (btn) btn.disabled = true;
+        if (note) note.classList.remove('d-none');
+    }
+}
+
+function showVehicleConfirmModal(data) {
+    vehicleConfirmUID = data.uid;
+
+    // Re-anchor the countdown on every poll; the server value is authoritative
+    vehicleConfirmRemaining = Number(data.confirm_remaining) || 0;
+    vehicleConfirmAt        = Date.now();
+
+    const label = document.getElementById('vehicleConfirmVehicle');
+    if (label) {
+        label.textContent = `${data.vehicle_number || '-'} — ${data.vendor_name || '-'}`;
+    }
+    const bar = document.getElementById('vehicleConfirmProgress');
+    if (bar) bar.dataset.total = Number(data.confirm_timeout) || 300;
+
+    if (!vehicleConfirmOpen) {
+        if (!vehicleConfirmInstance) {
+            vehicleConfirmInstance = new bootstrap.Modal(
+                document.getElementById('vehicleConfirmModal'),
+                { backdrop: 'static', keyboard: false }
+            );
+        }
+
+        const btn = document.getElementById('vehicleConfirmBtn');
+        if (btn) {
+            btn.disabled  = false;
+            btn.innerHTML = VEHICLE_CONFIRM_BTN_HTML;
+        }
+        const note = document.getElementById('vehicleConfirmExpired');
+        if (note) note.classList.add('d-none');
+
+        vehicleConfirmOpen = true;
+        vehicleConfirmInstance.show();
+
+        if (vehicleConfirmTimer) clearInterval(vehicleConfirmTimer);
+        vehicleConfirmTimer = setInterval(tickVehicleConfirm, 1000);
+    }
+
+    tickVehicleConfirm();
+}
+
+function hideVehicleConfirmModal() {
+    vehicleConfirmOpen = false;
+    if (vehicleConfirmTimer) {
+        clearInterval(vehicleConfirmTimer);
+        vehicleConfirmTimer = null;
+    }
+    if (vehicleConfirmInstance) vehicleConfirmInstance.hide();
+}
+
+function handleVehicleConfirm() {
+    if (!vehicleConfirmUID) {
+        alert('No active session to answer.');
+        return;
+    }
+
+    // Lock immediately so a double click can't send it twice
+    const btn = document.getElementById('vehicleConfirmBtn');
+    if (btn) {
+        btn.disabled  = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Sending...';
+    }
+
+    fetch('/api/vehicle_presence_confirm/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': csrftoken, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uid: vehicleConfirmUID })
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (res.success) {
+            hideVehicleConfirmModal();
+        } else {
+            if (btn && vehicleConfirmSecondsLeft() > 0) {
+                btn.disabled  = false;
+                btn.innerHTML = VEHICLE_CONFIRM_BTN_HTML;
+            }
+            alert('❌ Could not confirm vehicle: ' + (res.error || 'Unknown error'));
+        }
+    })
+    .catch(err => {
+        if (btn && vehicleConfirmSecondsLeft() > 0) {
+            btn.disabled  = false;
+            btn.innerHTML = VEHICLE_CONFIRM_BTN_HTML;
+        }
+        console.error(err);
+        alert('❌ Network error while confirming the vehicle');
+    });
+}
+
+// ════════════════════════════════════════════════════════════════════════════
 // HARD MATERIAL — operator acknowledgement
 // ════════════════════════════════════════════════════════════════════════════
 
@@ -1542,6 +1674,10 @@ const STATE_INFO = {
     VEHICLE_PLACEMENT: {
         tone: 'info', head: 'Positioning vehicle',
         desc: 'Waiting for the truck to settle on the turntable. Sample points are being planned across the body.'
+    },
+    VEHICLE_CONFIRM_WAIT: {
+        tone: 'warn', head: 'Waiting for operator — confirm vehicle',
+        desc: 'Presence sensor sees a vehicle. Click YES on the popup within 5 minutes or the truck is rejected.'
     },
     CLOSE_BARRIER: {
         tone: 'info', head: 'Closing barrier',

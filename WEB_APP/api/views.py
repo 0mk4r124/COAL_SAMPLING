@@ -803,6 +803,30 @@ def get_current_status(request):
                     **_live_status_extras(current_vehicle),
                 })
  
+            if current_state == "VEHICLE_CONFIRM_WAIT":
+                # Countdown is anchored on PLC_COMM.UPDATED, which the manager
+                # stamps (naive local) when it enters this state and does not
+                # touch again until the state changes.
+                entered   = _parse_stamp(plc.updated)
+                waited    = int((datetime.now() - entered).total_seconds()) if entered else 0
+                remaining = max(0, VEHICLE_CONFIRM_TIMEOUT - max(0, waited))
+                return JsonResponse({
+                    "status": "blocked",
+                    "reason": "VEHICLE_CONFIRM",
+                    "uid": current_vehicle.uid,
+                    "current_state": current_state,
+                    "vehicle_number": vehicle_obj.vehicle_number,
+                    "vendor_name": vendor_obj.vendor_name if vendor_obj else None,
+                    "bucket_number": current_vehicle.bucket_no,
+                    "confirm_timeout": VEHICLE_CONFIRM_TIMEOUT,
+                    "confirm_remaining": remaining,
+                    "retake_available": retake_available,
+                    "last_error_uid": last_error_uid,
+                    "emergency": emergency,
+                    "auto_manual": auto_manual,
+                    **_live_status_extras(current_vehicle),
+                })
+
             if current_state == "AI_BLOCKED_WAIT":
                 return JsonResponse({
                     "status": "blocked",
@@ -1127,6 +1151,48 @@ def ai_position_decision(request):
  
     except Exception as e:
         print(f"[ERROR] ai_position_decision: {e}")
+        return JsonResponse({"success": False, "error": str(e)}, status=500)
+
+# Keep in step with VEHICLE_CONFIRM_TIMEOUT in SCRIPTS/MAIN_MANAGER.py
+VEHICLE_CONFIRM_TIMEOUT  = 300   # 5 minutes
+VEHICLE_CONFIRM_DECISION = "VEHICLE_CONFIRMED"
+
+@csrf_exempt
+def vehicle_presence_confirm(request):
+    """
+    Operator's YES on the 'Vehicle presence detected' popup.
+
+    Written to PLC_COMM.AI_DECISION (same DB channel as the AI / hard-material
+    popups). MAIN_MANAGER reads it in VEHICLE_CONFIRM_WAIT and continues the
+    placement; if nothing arrives within VEHICLE_CONFIRM_TIMEOUT the manager
+    rejects the truck.
+    """
+    if request.method != "POST":
+        return JsonResponse({"success": False, "error": "Invalid request method"}, status=405)
+
+    try:
+        data = json.loads(request.body or b"{}")
+        uid  = (data.get("uid") or "").strip()
+
+        if not uid:
+            return JsonResponse({"success": False, "error": "uid is required"}, status=400)
+
+        plc = PLC_COMM.objects.filter(uid=uid).first()
+        if not plc or plc.state != "VEHICLE_CONFIRM_WAIT":
+            return JsonResponse({
+                "success": False,
+                "error": "This session is no longer waiting for vehicle confirmation",
+            }, status=409)
+
+        # UPDATED is left alone on purpose: it anchors the countdown.
+        plc.ai_decision    = VEHICLE_CONFIRM_DECISION
+        plc.ai_decision_at = timezone.now()
+        plc.save(update_fields=["ai_decision", "ai_decision_at"])
+
+        return JsonResponse({"success": True, "uid": uid})
+
+    except Exception as e:
+        print(f"[ERROR] vehicle_presence_confirm: {e}")
         return JsonResponse({"success": False, "error": str(e)}, status=500)
 
 @csrf_exempt
