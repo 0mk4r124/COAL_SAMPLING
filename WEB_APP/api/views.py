@@ -716,7 +716,7 @@ def get_current_status(request):
         last_error_uid   = last_significant.uid if retake_available else None
 
         # 1. Get active vehicle
-        current_vehicle = VEHICLE_LOGS.objects.filter(status="IN_PROGRESS").order_by("-id").first()
+        current_vehicle = VEHICLE_LOGS.objects.filter(status="IN_PROGRESS").first()
 
         if not current_vehicle:
             return JsonResponse({
@@ -974,7 +974,7 @@ def print_current_vehicle(request):
     if request.method != "POST":
         return JsonResponse({"success": False, "error": "Invalid request method"}, status=405)
     try:
-        current_vehicle = VEHICLE_LOGS.objects.filter(status="IN_PROGRESS").order_by("-id").first()
+        current_vehicle = VEHICLE_LOGS.objects.filter(status="IN_PROGRESS").first()
         if not current_vehicle:
             return JsonResponse({"success": False, "error": "No vehicle currently in progress"}, status=404)
 
