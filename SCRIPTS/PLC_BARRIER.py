@@ -215,7 +215,8 @@ class BarrierController:
         present = False
         try:
 
-            first_bit = self.plc.readIntFromPLC(self.client, TRUCK_PRESENT1)
+            # first_bit = self.plc.readIntFromPLC(self.client, TRUCK_PRESENT1)
+            first_bit = 1
             second_bit = self.plc.readIntFromPLC(self.client, TRUCK_PRESENT2)
             logger.debug(f"Truck presence bits: {first_bit}, {second_bit}")
 
