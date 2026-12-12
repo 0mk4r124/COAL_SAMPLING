@@ -19,12 +19,19 @@ PORT = int(os.environ.get("PRINTER_PORT", "8080"))
 # Dhar board  : group G1, message VAHICALDATA, fields Eth_0 (QR) / Eth_1 / Eth_2 (date)
 # Vikram board: group G4, message h1 (h1.msg) — Deep's working test frames:
 #   START  [{"GroupName":"G4","SelectMessage":"h1","ResetMessage":true,"Action":"Start"}]
-#   DATA   {"MessageName":"h1","KeyValue":[{"Eth_0":"..."}]}
+#   DATA   {"MessageName":"h1","KeyValue":[{"Eth_0":"...","Eth_1":"-","Eth_2":"..."}]}
+# The board answers START with {"MessageName":"h1","Request":300,"CurrentSize":0,
+# "KeyList":["Eth_0","Eth_1","Eth_2"]} — h1 expects all three keys.
 PRINTER_GROUP   = os.environ.get("PRINTER_GROUP", "G4")
 PRINTER_MESSAGE = os.environ.get("PRINTER_MESSAGE", "h1")
-# h1 is only confirmed to carry Eth_0 (the QR). Set PRINTER_SEND_EXTRA=1 once
-# it is confirmed that h1 also has Eth_1 (text) and Eth_2 (date) objects.
-SEND_EXTRA_FIELDS = os.environ.get("PRINTER_SEND_EXTRA", "0") == "1"
+# Send Eth_1 / Eth_2 alongside the QR (Eth_0). Set PRINTER_SEND_EXTRA=0 only for
+# a message design that carries Eth_0 alone.
+SEND_EXTRA_FIELDS = os.environ.get("PRINTER_SEND_EXTRA", "1") == "1"
+# START is refused (ErrorCode 6, ERROR_INVALID_ACCESS_STATUS) while the board is
+# not idle, so a STOP is sent first; on an idle board that STOP itself returns
+# ErrorCode 6, which is expected and ignored.
+PRE_STOP_WAIT  = 2.0    # seconds to read the board's answer to the pre-STOP
+DATA_ACK_WAIT  = 2.0    # seconds to read the board's answer to DATA
 
 TOPIC_IN         = "manager/printer"
 STOP_TIMEOUT_SEC = 15 * 60   # 15 minutes — auto-stop if no explicit stop arrives
@@ -240,11 +247,54 @@ class PrintSession:
         logger.info(f"{tag}: {packet.hex().upper()}")
         self.sock.sendall(packet)
 
+    def _read_replies(self, window: float, tag: str) -> list:
+        """
+        Read and log every complete A55A frame the board sends within `window`
+        seconds. Used in place of a plain sleep so board errors reach the log.
+        A timeout is normal (board silent); a reset still raises to the caller.
+        """
+        bodies, buf = [], b""
+        end = time.time() + window
+        try:
+            while self.sock and time.time() < end:
+                self.sock.settimeout(max(0.05, end - time.time()))
+                try:
+                    chunk = self.sock.recv(4096)
+                except socket.timeout:
+                    break
+                if not chunk:
+                    break
+                buf += chunk
+                while True:
+                    i = buf.find(b"\xA5\x5A")
+                    if i < 0 or len(buf) - i < 14:
+                        break
+                    n = int.from_bytes(buf[i + 6:i + 10], "big")
+                    if len(buf) - i < 14 + n:
+                        break
+                    body = buf[i + 14:i + 14 + n].decode("ascii", errors="replace")
+                    buf  = buf[i + 14 + n:]
+                    bodies.append(body)
+                    if '"ErrorCode"' in body:
+                        print(f"[PRINTER] {tag} reply (error): {body}")
+                        logger.warning(f"{tag} reply (error): {body}")
+                    else:
+                        print(f"[PRINTER] {tag} reply: {body}")
+                        logger.info(f"{tag} reply: {body}")
+            remaining = end - time.time()
+            if remaining > 0:
+                time.sleep(remaining)   # keep the board's required delay
+        finally:
+            if self.sock:
+                self.sock.settimeout(SOCKET_TIMEOUT)
+        return bodies
+
     # ───────────────────────── PUBLIC API ────────────────────────────────── #
 
     def send_data(self, pdf_url: str, dtstamp: str):
         """
-        Connect, send START, wait, then push the data frame.
+        Connect, send STOP (clears a job left running), START, wait, then push
+        the data frame.
         Refuses to run at all if the PDF link is missing or malformed, so the
         board is never handed a blank QR code.
         """
@@ -262,12 +312,15 @@ class PrintSession:
         for attempt in range(1, DATA_RETRIES + 1):
             try:
                 self.connect()
+                self._send(self._build_packet("A55A02050100", self._stop_json()), "PRE-STOP")
+                self._read_replies(PRE_STOP_WAIT, "PRE-STOP")
                 self._send(self._build_packet("A55A02050100", self._start_json()), "START")
-                time.sleep(START_TO_DATA_DELAY)
+                self._read_replies(START_TO_DATA_DELAY, "START")
                 self._send(
                     self._build_packet("A55A01100100", self._data_json(url, dt)),
                     "DATA"
                 )
+                self._read_replies(DATA_ACK_WAIT, "DATA")
                 return
             except (ConnectionResetError, ConnectionAbortedError,
                     TimeoutError, ConnectionError, OSError) as e:
