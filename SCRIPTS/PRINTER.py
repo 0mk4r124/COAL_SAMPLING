@@ -12,8 +12,19 @@ LOGS_PATH = BASE_FILE_PATH + "DEBUG/" + "LOGS/"
 
 logger = initializeLogger("PRINTER_MANAGER", LOGS_PATH=LOGS_PATH)
 
-IP   = "192.168.0.10"
-PORT = 8080
+IP   = os.environ.get("PRINTER_IP", "192.168.0.10")
+PORT = int(os.environ.get("PRINTER_PORT", "8080"))
+
+# ── board job (must match the message file loaded on THIS board) ─────────── #
+# Dhar board  : group G1, message VAHICALDATA, fields Eth_0 (QR) / Eth_1 / Eth_2 (date)
+# Vikram board: group G4, message h1 (h1.msg) — Deep's working test frames:
+#   START  [{"GroupName":"G4","SelectMessage":"h1","ResetMessage":true,"Action":"Start"}]
+#   DATA   {"MessageName":"h1","KeyValue":[{"Eth_0":"..."}]}
+PRINTER_GROUP   = os.environ.get("PRINTER_GROUP", "G4")
+PRINTER_MESSAGE = os.environ.get("PRINTER_MESSAGE", "h1")
+# h1 is only confirmed to carry Eth_0 (the QR). Set PRINTER_SEND_EXTRA=1 once
+# it is confirmed that h1 also has Eth_1 (text) and Eth_2 (date) objects.
+SEND_EXTRA_FIELDS = os.environ.get("PRINTER_SEND_EXTRA", "0") == "1"
 
 TOPIC_IN         = "manager/printer"
 STOP_TIMEOUT_SEC = 15 * 60   # 15 minutes — auto-stop if no explicit stop arrives
@@ -142,21 +153,24 @@ class PrintSession:
 
     # ───────────────────────── JSON payloads ─────────────────────────────── #
 
+    def _group_json(self, action: str) -> str:
+        return (
+            f'[{{"GroupName":"{PRINTER_GROUP}","SelectMessage":"{PRINTER_MESSAGE}",'
+            f'"ResetMessage":true,"Action":"{action}"}}]'
+        )
+
     def _start_json(self) -> str:
-        return '[{"GroupName":"G1","SelectMessage":"VAHICALDATA","ResetMessage":true,"Action":"Start"}]'
+        return self._group_json("Start")
 
     def _stop_json(self) -> str:
-        return '[{"GroupName":"G1","SelectMessage":"VAHICALDATA","ResetMessage":true,"Action":"Stop"}]'
+        return self._group_json("Stop")
 
     def _data_json(self, pdf_url: str, dt: str) -> str:
-        logger.info(f"Preparing JSON — dt={dt}, url={pdf_url}")
-        return (
-            '{"MessageName":"VAHICALDATA","KeyValue":[{'
-            f'"Eth_0":"{pdf_url}",'
-            f'"Eth_1":"-",'
-            f'"Eth_2":"{dt}"'
-            '}]}'
-        )
+        logger.info(f"Preparing JSON — msg={PRINTER_MESSAGE}, dt={dt}, url={pdf_url}")
+        fields = f'"Eth_0":"{pdf_url}"'
+        if SEND_EXTRA_FIELDS:
+            fields += f',"Eth_1":"-","Eth_2":"{dt}"'
+        return f'{{"MessageName":"{PRINTER_MESSAGE}","KeyValue":[{{{fields}}}]}}'
 
     # ───────────────────────── SOCKET ────────────────────────────────────── #
 
