@@ -12,7 +12,7 @@ LOGS_PATH = BASE_FILE_PATH + "DEBUG/" + "LOGS/"
 
 logger = initializeLogger("PRINTER_MANAGER", LOGS_PATH=LOGS_PATH)
 
-IP   = "192.168.1.168"
+IP   = "192.168.0.10"
 PORT = 8080
 
 TOPIC_IN         = "manager/printer"
