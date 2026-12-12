@@ -166,6 +166,7 @@ class PrintSession:
         return self._group_json("Stop")
 
     def _data_json(self, pdf_url: str, dt: str) -> str:
+        time.sleep(5)
         logger.info(f"Preparing JSON — msg={PRINTER_MESSAGE}, dt={dt}, url={pdf_url}")
         fields = f'"Eth_0":"{pdf_url}"'
         if SEND_EXTRA_FIELDS:
