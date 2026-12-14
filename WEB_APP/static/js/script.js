@@ -200,7 +200,6 @@ function updateCurrentStatus() {
         .then(data => {
             renderStatusPanel(data);
             renderLiveTruck(data);
-            updateAugerControls(data);
 
             // ── Session identity and buttons FIRST ──────────────────────────
             // These have to run on every poll, including blocked ones. They
@@ -2012,88 +2011,3 @@ document.addEventListener('DOMContentLoaded', function () {
         btn.addEventListener('shown.bs.tab', fitDashboardShell);
     });
 });
-
-
-// ════════════════════════════════════════════════════════════════════════════
-// AUGER CONTROL — manual X/Y move (percent of travel) and Home, idle only
-// ════════════════════════════════════════════════════════════════════════════
-
-let augerBusy   = false;     // a move/home request is waiting for the sampler
-let augerIsIdle = false;     // last poll said no session is in progress
-
-let augerMsgKind = '';       // '' = no result shown -> show the idle/locked note
-
-function updateAugerControls(data) {
-    augerIsIdle = !!data && data.status === 'idle';
-    const enabled = augerIsIdle && !augerBusy;
-    ['augerX', 'augerY', 'augerMoveBtn', 'augerHomeBtn'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.disabled = !enabled;
-    });
-    if (!augerMsgKind) {
-        setAugerMsg(augerIsIdle ? 'Ready — system is idle'
-                                : 'Locked while a vehicle is being sampled', '');
-    }
-}
-
-function setAugerMsg(text, kind) {
-    const el = document.getElementById('augerMsg');
-    if (!el) return;
-    el.textContent = text || '';
-    el.title       = text || '';
-    el.className   = 'dash-auger-msg' + (kind ? ' is-' + kind : '');
-    augerMsgKind   = kind || '';
-}
-
-function readAugerPct(id, label) {
-    const raw = (document.getElementById(id).value || '').trim();
-    const v = Number(raw);
-    if (raw === '' || !Number.isFinite(v) || v < 0 || v > 100) {
-        setAugerMsg(label + ' must be a number from 0 to 100.', 'error');
-        return null;
-    }
-    return v;
-}
-
-function sendAugerCommand(body, busyText) {
-    if (augerBusy) return;
-    augerBusy = true;
-    updateAugerControls({ status: augerIsIdle ? 'idle' : 'in_progress' });
-    setAugerMsg(busyText, 'busy');
-
-    fetch('/api/auger_control/', {
-        method: 'POST',
-        headers: { 'X-CSRFToken': csrftoken, 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-    })
-    .then(r => r.json().catch(() => ({
-        success: false,
-        error: 'Unexpected reply from the server (session expired? log in again)'
-    })))
-    .then(res => {
-        if (res.success) setAugerMsg(res.message || 'Done.', 'ok');
-        else             setAugerMsg(res.error || 'Auger command failed.', 'error');
-    })
-    .catch(() => setAugerMsg('Network error while sending the auger command.', 'error'))
-    .finally(() => {
-        augerBusy = false;
-        updateAugerControls({ status: augerIsIdle ? 'idle' : 'in_progress' });
-        clearTimeout(window._augerMsgTimer);
-        window._augerMsgTimer = setTimeout(() => {
-            if (!augerBusy) { augerMsgKind = ''; updateAugerControls({ status: augerIsIdle ? 'idle' : 'in_progress' }); }
-        }, 15000);
-    });
-}
-
-function augerMove() {
-    const x = readAugerPct('augerX', 'X');
-    if (x === null) return;
-    const y = readAugerPct('augerY', 'Y');
-    if (y === null) return;
-    sendAugerCommand({ action: 'move', x: x, y: y },
-                     `Moving auger to X ${x}%, Y ${y}%…`);
-}
-
-function augerHome() {
-    sendAugerCommand({ action: 'home' }, 'Homing auger…');
-}

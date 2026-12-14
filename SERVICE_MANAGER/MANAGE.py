@@ -1,12 +1,15 @@
 import sys
+import json
 import os
 import psutil
 import subprocess
 import shlex
 import time
+import uuid
 from PyQt5.QtWidgets import (
     QApplication, QWidget, QTabWidget, QVBoxLayout, QPushButton,
-    QPlainTextEdit, QLabel, QHBoxLayout, QMainWindow, QFrame, QSpinBox
+    QPlainTextEdit, QLabel, QHBoxLayout, QMainWindow, QFrame, QSpinBox,
+    QMessageBox
 )
 from PyQt5.QtCore import QProcess, QTimer, QProcessEnvironment
 from PyQt5.QtGui import QFont
@@ -47,6 +50,12 @@ CHROME_PATH = "/usr/bin/google-chrome"  # Adjust if different
 
 BARRIER_TOPIC_IN  = "manager/plc_barrier"
 BARRIER_TOPIC_OUT = "plc_barrier/status"
+
+# Manual auger control (PLC_SAMPLER manual_move / manual_home). Replies come on
+# their own topic, so they never reach MAIN_MANAGER's plc_sampler/status queue.
+SAMPLER_TOPIC_IN         = "manager/plc_sampler"
+SAMPLER_MANUAL_TOPIC_OUT = "plc_sampler/manual_status"
+AUGER_REPLY_TIMEOUT      = 180    # s — home (~60 s) + full X travel (~44 s) + margin
 
 # ── App / Azure / DB configuration passed to every service ────────────────────
 SERVICE_ENV = {
@@ -511,6 +520,66 @@ class DashboardTab(QWidget):
         self.barrier_feedback.setStyleSheet("color: #aaaaaa; font-style: italic; margin-top: 4px;")
         layout.addWidget(self.barrier_feedback)
 
+        # ── Divider ────────────────────────────────────────────────────────────
+        layout.addWidget(self._divider())
+
+        # ── Auger Controls ─────────────────────────────────────────────────────
+        # Own MQTT client: the barrier poll above reads mqtt.data (single slot),
+        # so auger replies must not share that client.
+        self.auger_mqtt = MQTT("MANAGE_AUGER")
+        self.auger_mqtt.subscribe(SAMPLER_MANUAL_TOPIC_OUT)
+        self._auger_req_id = None      # request waiting for a reply
+        self._auger_sent_at = 0.0
+
+        auger_title = QLabel("🛠️  Auger Controls")
+        auger_title.setStyleSheet("color: #f0c040; font-weight: bold; font-size: 13px; margin-top: 6px;")
+        layout.addWidget(auger_title)
+
+        spin_style = (
+            "QSpinBox { background-color: #333; color: white; padding: 4px; border-radius: 4px; border: 1px solid #666; }"
+            "QSpinBox::up-button, QSpinBox::down-button { background-color: #444; }"
+        )
+        btn_style = (
+            "QPushButton { padding: 8px 16px; border-radius: 6px; background-color: #333; color: white; font-weight: bold; }"
+            "QPushButton:hover { background-color: #555; }"
+            "QPushButton:disabled { background-color: #2f2f2f; color: #777; }"
+        )
+
+        auger_layout = QHBoxLayout()
+        x_lbl = QLabel("X -")
+        x_lbl.setStyleSheet("color: white; font-weight: bold;")
+        self.auger_x_spin = QSpinBox()
+        self.auger_x_spin.setRange(0, 100)
+        self.auger_x_spin.setSuffix(" %")
+        self.auger_x_spin.setFixedWidth(80)
+        self.auger_x_spin.setStyleSheet(spin_style)
+
+        y_lbl = QLabel("Y -")
+        y_lbl.setStyleSheet("color: white; font-weight: bold;")
+        self.auger_y_spin = QSpinBox()
+        self.auger_y_spin.setRange(0, 100)
+        self.auger_y_spin.setSuffix(" %")
+        self.auger_y_spin.setFixedWidth(80)
+        self.auger_y_spin.setStyleSheet(spin_style)
+
+        self.auger_move_btn = QPushButton("➡️  MOVE")
+        self.auger_home_btn = QPushButton("🏠  Home Auger")
+        for btn in (self.auger_move_btn, self.auger_home_btn):
+            btn.setStyleSheet(btn_style)
+
+        auger_layout.addWidget(x_lbl)
+        auger_layout.addWidget(self.auger_x_spin)
+        auger_layout.addWidget(y_lbl)
+        auger_layout.addWidget(self.auger_y_spin)
+        auger_layout.addWidget(self.auger_move_btn)
+        auger_layout.addWidget(self.auger_home_btn)
+        auger_layout.addStretch()
+        layout.addLayout(auger_layout)
+
+        self.auger_feedback = QLabel("Auger status: —")
+        self.auger_feedback.setStyleSheet("color: #aaaaaa; font-style: italic; margin-top: 4px;")
+        layout.addWidget(self.auger_feedback)
+
         layout.addStretch()
         self.setLayout(layout)
 
@@ -518,6 +587,8 @@ class DashboardTab(QWidget):
         self.open_btn.clicked.connect(self.cmd_open_barrier)
         self.close_btn.clicked.connect(self.cmd_close_barrier)
         self.set_bucket_btn.clicked.connect(self.cmd_set_bucket)
+        self.auger_move_btn.clicked.connect(self.cmd_auger_move)
+        self.auger_home_btn.clicked.connect(self.cmd_auger_home)
 
         # Timer to update dashboard + poll MQTT feedback
         self.timer = QTimer()
@@ -528,6 +599,11 @@ class DashboardTab(QWidget):
         self.mqtt_poll_timer = QTimer()
         self.mqtt_poll_timer.timeout.connect(self._poll_mqtt_feedback)
         self.mqtt_poll_timer.start(500)
+
+        # Poll auger replies (separate client / topic)
+        self.auger_poll_timer = QTimer()
+        self.auger_poll_timer.timeout.connect(self._poll_auger_feedback)
+        self.auger_poll_timer.start(500)
 
     # ── helpers ────────────────────────────────────────────────────────────────
 
@@ -558,6 +634,110 @@ class DashboardTab(QWidget):
     def cmd_set_bucket(self):
         bucket_no = self.bucket_spin.value()
         self._publish_barrier({"action": "set_bucket", "bucket_no": bucket_no})
+
+    # ── auger command slots ────────────────────────────────────────────────────
+
+    def _set_auger_feedback(self, text: str, color: str = "#aaaaaa"):
+        self.auger_feedback.setStyleSheet(f"color: {color}; font-style: italic;")
+        self.auger_feedback.setText(f"Auger status: {text}")
+
+    def _set_auger_busy(self, busy: bool):
+        for w in (self.auger_move_btn, self.auger_home_btn,
+                  self.auger_x_spin, self.auger_y_spin):
+            w.setEnabled(not busy)
+
+    def _session_in_progress(self):
+        """
+        True if a vehicle session is IN_PROGRESS, False if idle,
+        None if the database could not be checked.
+        """
+        try:
+            import pymysql
+            db = pymysql.connect(
+                host=os.getenv("DB_HOST", "127.0.0.1"),
+                user=os.getenv("DB_USER", "root"),
+                password=os.getenv("DB_PASSWORD", ""),
+                database=os.getenv("DB_NAME", "coal_sampling"),
+                charset="utf8mb4", connect_timeout=3,
+            )
+            try:
+                with db.cursor() as cur:
+                    cur.execute("SELECT 1 FROM VEHICLE_LOGS WHERE STATUS = 'IN_PROGRESS' LIMIT 1")
+                    return cur.fetchone() is not None
+            finally:
+                db.close()
+        except Exception as e:
+            print(f"[MANAGE] Auger idle check failed: {e}")
+            return None
+
+    def _auger_allowed(self, what: str) -> bool:
+        """Refuse during a live sampling session; ask if the DB can't tell us."""
+        busy = self._session_in_progress()
+        if busy:
+            self._set_auger_feedback(f"{what} refused — a vehicle is being sampled. "
+                                     f"Use it only when the system is idle.", "red")
+            return False
+        if busy is None:
+            answer = QMessageBox.question(
+                self, "Auger control",
+                "Could not check the database for a running sampling session.\n\n"
+                f"{what} anyway? Make sure no vehicle is being sampled.",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+            )
+            return answer == QMessageBox.Yes
+        return True
+
+    def _send_auger(self, payload: dict, busy_text: str):
+        if self._auger_req_id:
+            self._set_auger_feedback("previous command is still running…", "orange")
+            return
+        req_id = uuid.uuid4().hex[:12]
+        try:
+            # QoS 1 so the command is not dropped
+            self.auger_mqtt.client.publish(
+                SAMPLER_TOPIC_IN, json.dumps({**payload, "req_id": req_id}), qos=1)
+        except Exception as e:
+            self._set_auger_feedback(f"MQTT error — {e}", "red")
+            return
+        self._auger_req_id  = req_id
+        self._auger_sent_at = time.time()
+        self._set_auger_busy(True)
+        self._set_auger_feedback(busy_text, "#88ccff")
+
+    def cmd_auger_move(self):
+        x = self.auger_x_spin.value()
+        y = self.auger_y_spin.value()
+        if not self._auger_allowed("Move"):
+            return
+        self._send_auger({"action": "manual_move", "x": x, "y": y},
+                         f"moving to X {x}%, Y {y}%…")
+
+    def cmd_auger_home(self):
+        if not self._auger_allowed("Home"):
+            return
+        self._send_auger({"action": "manual_home"}, "homing auger…")
+
+    def _poll_auger_feedback(self):
+        """Read PLC_SAMPLER's reply to the pending manual command."""
+        try:
+            while True:
+                msg = self.auger_mqtt.pop(SAMPLER_MANUAL_TOPIC_OUT)
+                if not msg:
+                    break
+                if not self._auger_req_id or msg.get("req_id") != self._auger_req_id:
+                    continue            # stale reply from an older command
+                ok = bool(msg.get("ok"))
+                self._set_auger_feedback(msg.get("msg", "done" if ok else "failed"),
+                                         "lightgreen" if ok else "red")
+                self._auger_req_id = None
+                self._set_auger_busy(False)
+
+            if self._auger_req_id and time.time() - self._auger_sent_at > AUGER_REPLY_TIMEOUT:
+                self._set_auger_feedback("no reply from Sampler PLC — is the service running?", "red")
+                self._auger_req_id = None
+                self._set_auger_busy(False)
+        except Exception:
+            pass
 
     # ── polling / update ───────────────────────────────────────────────────────
 
