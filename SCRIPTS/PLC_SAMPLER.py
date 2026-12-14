@@ -941,6 +941,10 @@ HEARTBIT = 12
 
 TOPIC_IN = "manager/plc_sampler"
 TOPIC_OUT = "plc_sampler/status"
+# Replies to the dashboard's manual auger commands go on their OWN topic, so
+# they never land in MAIN_MANAGER's plc_sampler/status queue (a stale reply
+# there would be popped as the answer to the manager's next question).
+TOPIC_MANUAL_OUT = "plc_sampler/manual_status"
 
 # ── TEMPORARY Z-AXIS BYPASS ───────────────────────────────────────────────────
 # Z (auger down / up) is NOT driven from Python — the PLC runs the plunge on
@@ -1547,6 +1551,76 @@ class SamplerController:
         self.current_y_time = max(0.0, min(target_y, float(self.total_y)))
         return True
 
+    # ── Manual auger control (dashboard) ─────────────────────────────────────
+
+    def _manual_block_reason(self):
+        """Why a manual X/Y move must NOT run right now, or None if it is safe."""
+        if self._z_phase in ("armed", "down_seen"):
+            return "a sampling cycle is running"
+        if self.plc.readIntFromPLC(self.client, EMERGENCY_STOP) == 1:
+            return "emergency stop is active"
+        # Never drag the auger sideways while it is down in the coal
+        if self.plc.readIntFromPLC(self.client, Z_UP_SENSOR_FB) != 1:
+            return "auger is not fully up (Z_UP FB = 0)"
+        return None
+
+    def _manual_reply(self, action, ok, msg, req_id, **extra):
+        payload = {"status": "manual_result", "action": action, "ok": bool(ok),
+                   "msg": msg, "req_id": req_id, **extra}
+        self.mqtt.publish(TOPIC_MANUAL_OUT, payload)
+        print(f"[PLC_SAMPLER] Manual {action}: {'OK' if ok else 'FAILED'} — {msg}")
+        if ok:
+            logger.info(f"Manual {action}: OK — {msg}")
+        else:
+            logger.warning(f"Manual {action}: FAILED — {msg}")
+
+    def manual_move(self, x_pct, y_pct, req_id=None):
+        """
+        Dashboard X/Y move to a percentage of full travel. Moves directly from
+        the tracked position; homes first only if the position is unknown.
+        """
+        try:
+            x_pct = max(0.0, min(100.0, float(x_pct)))
+            y_pct = max(0.0, min(100.0, float(y_pct)))
+        except (TypeError, ValueError):
+            self._manual_reply("manual_move", False, "x and y must be numbers", req_id)
+            return
+
+        try:
+            reason = self._manual_block_reason()
+            if reason:
+                self._manual_reply("manual_move", False, f"Move refused — {reason}", req_id)
+                return
+
+            if self.move_to_position(x_pct, y_pct, direct=True):
+                self._manual_reply("manual_move", True,
+                                   f"Auger moved to X {x_pct:g}%, Y {y_pct:g}%",
+                                   req_id, x=x_pct, y=y_pct)
+            else:
+                self._manual_reply("manual_move", False,
+                                   "Move stopped (emergency stop) — position unknown",
+                                   req_id)
+        except Exception as e:
+            self._manual_reply("manual_move", False, f"PLC error: {e}", req_id)
+            raise
+
+    def manual_home(self, req_id=None):
+        """Dashboard 'Home Auger' — drive X forward, then Y right, to home."""
+        try:
+            reason = self._manual_block_reason()
+            if reason:
+                self._manual_reply("manual_home", False, f"Home refused — {reason}", req_id)
+                return
+
+            if self.move_home():
+                self._manual_reply("manual_home", True, "Auger is at home", req_id)
+            else:
+                self._manual_reply("manual_home", False,
+                                   "Homing stopped (emergency stop)", req_id)
+        except Exception as e:
+            self._manual_reply("manual_home", False, f"PLC error: {e}", req_id)
+            raise
+
     def start_cycle(self, cycle: int = 1):
 
         try:
@@ -1777,6 +1851,13 @@ class SamplerController:
 
                 elif action == "reset":
                     self.reset()
+
+                # ── Manual auger control from the dashboard ──────────────────
+                # Replies go to TOPIC_MANUAL_OUT, never to the manager's topic.
+                elif action == "manual_move":
+                    self.manual_move(data.get("x"), data.get("y"), data.get("req_id"))
+                elif action == "manual_home":
+                    self.manual_home(data.get("req_id"))
 
                 elif action == "check_home_status":
                     # Passive poll after the last cycle: has the auger reached
