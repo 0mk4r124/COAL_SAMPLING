@@ -2666,7 +2666,7 @@ SET_BUCKET_WAIT_TIMEOUT = 120 # Wait up to x seconds for bucket set confirmation
 TURN_TABLE_BUCKETS = 8 # Number of buckets on the turntable (valid bucket numbers: 1..TURN_TABLE_BUCKETS)
 
 # ── Bucket bypass (TESTING) ───────────────────────────────────────────────────
-BYPASS_BUCKET      = True  # True -> skip vendor/free-bucket resolution AND the turntable
+BYPASS_BUCKET      = False  # True -> skip vendor/free-bucket resolution AND the turntable
                            #         rotation; every vehicle is logged against DEFAULT_BUCKET_NO
                            # False -> normal behaviour (resolve bucket + drive turntable)
 DEFAULT_BUCKET_NO  = 1     # Bucket used for every vehicle while BYPASS_BUCKET is True
@@ -2699,7 +2699,7 @@ VEHICLE_CONFIRM_TIMEOUT  = 300   # 5 minutes
 VEHICLE_CONFIRM_DECISION = "VEHICLE_CONFIRMED"   # value the web app writes to PLC_COMM.AI_DECISION
 
 # ── Sample image collection (training data) ───────────────────────────────────
-SAMPLE_CAPTURE_ENABLED  = False
+SAMPLE_CAPTURE_ENABLED  = True
 SAMPLE_CAPTURE_CAMS     = ("CAM1", "CAM2", "CAM3")
 SAMPLE_CAPTURE_INTERVAL = 1.0    # seconds between saves; the background camera
                                  # threads refresh TEMP_IMG about once a second
@@ -4724,7 +4724,7 @@ class Manager:
             self._sampler(action="check_sample_cycle_complete")
             time.sleep(1)
 
-        self._cam(action="cam3_single", path=self.paths[f"SAMPLE_{self.cycle}_IMG_PATH"])
+        self._cam(action="cam2_single", path=self.paths[f"SAMPLE_{self.cycle}_IMG_PATH"])
         self._goto(State.CYCLE_DONE)
 
     def _handle_hard_blocked_wait(self):

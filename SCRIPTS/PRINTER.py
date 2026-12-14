@@ -177,7 +177,7 @@ class PrintSession:
         logger.info(f"Preparing JSON — msg={PRINTER_MESSAGE}, dt={dt}, url={pdf_url}")
         fields = f'"Eth_0":"{pdf_url}"'
         if SEND_EXTRA_FIELDS:
-            fields += f',"Eth_1":"-","Eth_2":"{dt}"'
+            fields += f',"Eth_1":"-","Eth_2":"-"'
         return f'{{"MessageName":"{PRINTER_MESSAGE}","KeyValue":[{{{fields}}}]}}'
 
     # ───────────────────────── SOCKET ────────────────────────────────────── #

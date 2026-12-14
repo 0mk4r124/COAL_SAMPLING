@@ -16,6 +16,10 @@ PLC_IP   = "192.168.0.2"
 DB_READ  = 10
 DB_WRITE = 11
 
+MASTER_PLC_IP     = "192.168.0.1"   # master / sampler PLC
+MASTER_DB_WRITE   = 6
+TRUCK_PRESENT_DB6 = 0               # DB6.DBW0 – TRUCK_PRESENT (Int)
+
 BOOM_BARRIER_OPEN = 0
 BOOM_BARRIER_CLOSE = 2
 TRUN_TABLE_COUNT = 4
@@ -45,6 +49,10 @@ class BarrierController:
         self.plc  = PLCCOMMINCATION(PLC_IP, DB_READ, DB_WRITE, "REED")
         self.mqtt = MQTT("PLC_BARRIER")
         self.client = self.plc.createConnection()
+
+        # Second connection: master PLC, writes go to DB6
+        self.master_plc    = PLCCOMMINCATION(MASTER_PLC_IP, DB_READ, MASTER_DB_WRITE, "REED")
+        self.master_client = self.master_plc.createConnection()
 
     def open_barrier(self):
         try:
@@ -162,16 +170,16 @@ class BarrierController:
 
             while True:
                 self.plc.writeIntToPLC(self.client, HEARTBIT, 0)
-                home_bit = self.plc.readIntFromPLC(self.client, TRUN_TABLE_HOME_P)
+                home_bit = self.plc.readIntFromPLC(self.client, TRUN_TABLE_COUNT_READ)
                 print(f"[PLC_BARRIER] home_bit {home_bit} ")
                 if home_bit == 1:
                     self.plc.writeIntToPLC(self.client, TRUN_TABLE_CLOCKWISE, 0)
                     logger.debug("0 - TRUN_TABLE_CLOCKWISE")
                     time.sleep(2)
                     break
-                else: 
-                    self.plc.writeIntToPLC(self.client, TRUN_TABLE_CLOCKWISE, 1)
-                    logger.debug("1 - TRUN_TABLE_CLOCKWISE")
+                # else: 
+                #     self.plc.writeIntToPLC(self.client, TRUN_TABLE_CLOCKWISE, 1)
+                #     logger.debug("1 - TRUN_TABLE_CLOCKWISE")
 
                 self.plc.writeIntToPLC(self.client, HEARTBIT, 1)
                 time.sleep(0.5)
@@ -225,6 +233,8 @@ class BarrierController:
 
             if sensor_bit == 1:
                 present = True
+                self.master_plc.writeIntToPLC(self.master_client, TRUCK_PRESENT_DB6, 1)
+                logger.debug("1 - MASTER DB6.DBW0 TRUCK_PRESENT")
             
         except Exception as e:
             print(f"[PLC_BARRIER] truck_present error: {e}")
@@ -241,6 +251,7 @@ class BarrierController:
             self.plc.writeIntToPLC(self.client, BOOM_BARRIER_CLOSE, 0)
             self.plc.writeIntToPLC(self.client, TRUN_TABLE_COUNT, 0)
             self.plc.writeIntToPLC(self.client, TRUN_TABLE_CLOCKWISE, 0)
+            self.master_plc.writeIntToPLC(self.master_client, TRUCK_PRESENT_DB6, 0)
             self.mqtt.publish(TOPIC_OUT, {"status": "reset_done"})
             print("[PLC_BARRIER] PLC reset complete.")
             logger.debug("Wrote 0 to |BOOM_BARRIER_OPEN|BOOM_BARRIER_CLOSE|TRUN_TABLE_COUNT|TRUN_TABLE_CLOCKWISE|")
@@ -271,9 +282,16 @@ class BarrierController:
                     self.open_barrier()
                 elif action == "close_barrier":
                     self.close_barrier()
+                # elif action == "check_truck":
+                #     self.mqtt.publish(TOPIC_OUT, {"status": "truck_present"})
+                #     # self.plc.writeIntToPLC(self.client, 0, 1)
+                #     # if self.truck_present():
+                #     #     self.mqtt.publish(TOPIC_OUT, {"status": "truck_present"})
+                #     # else:
+                #     #     self.mqtt.publish(TOPIC_OUT, {"status": "truck_not_present"})
+                #     time.sleep(0.5)
                 elif action == "check_truck":
-                    # self.mqtt.publish(TOPIC_OUT, {"status": "truck_present"})
-                    if self.truck_present():
+                    if self.truck_present():      # reads sensor -> writes 1 to master DB6.DBW0
                         self.mqtt.publish(TOPIC_OUT, {"status": "truck_present"})
                     else:
                         self.mqtt.publish(TOPIC_OUT, {"status": "truck_not_present"})
