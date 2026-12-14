@@ -2673,7 +2673,7 @@ DEFAULT_BUCKET_NO  = 1     # Bucket used for every vehicle while BYPASS_BUCKET i
 MOVEMENT_DURATION = 2 # Duration to move in each direction during auger position confirmation loops (in seconds)
 
 # ── AI auger position confirmation (before cycle start) ───────────────────────
-AI_CONFIRM_ENABLED  = True   # False -> skip the check, start the cycle as before
+AI_CONFIRM_ENABLED  = False   # False -> skip the check, start the cycle as before
 AI_CONFIRM_RETRIES  = 3      # attempts at the SAME position (fresh capture each time)
 AI_CONFIRM_DELAY    = 2      # seconds between attempts
 TEMP_IMG_MAX_AGE = 2   # seconds — the background loop rewrites every ~1s,
