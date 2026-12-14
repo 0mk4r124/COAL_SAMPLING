@@ -4724,7 +4724,7 @@ class Manager:
             self._sampler(action="check_sample_cycle_complete")
             time.sleep(1)
 
-        self._cam(action="cam2_single", path=self.paths[f"SAMPLE_{self.cycle}_IMG_PATH"])
+        self._cam(action="cam1_single", path=self.paths[f"SAMPLE_{self.cycle}_IMG_PATH"])
         self._goto(State.CYCLE_DONE)
 
     def _handle_hard_blocked_wait(self):
