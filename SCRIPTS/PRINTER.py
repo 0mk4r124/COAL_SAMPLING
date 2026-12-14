@@ -6,6 +6,7 @@ from urllib.parse import quote
 
 from DEPENDANT.MQTT import MQTT
 from DEPENDANT.LOGGING import initializeLogger
+from DEPENDANT.URL_SHORTENER import shorten_url
 
 BASE_FILE_PATH = os.environ.get('BASE_FILE_PATH', 'C:/Users/COAL_SAMPLING_1/PRODUCTION_CODE/COAL_SAMPLING/')
 LOGS_PATH = BASE_FILE_PATH + "DEBUG/" + "LOGS/"
@@ -316,9 +317,17 @@ class PrintSession:
                 self._send(self._build_packet("A55A02050100", self._stop_json()), "PRE-STOP")
                 self._read_replies(PRE_STOP_WAIT, "PRE-STOP")
                 self._send(self._build_packet("A55A02050100", self._start_json()), "START")
-                self._read_replies(START_TO_DATA_DELAY, "START")
+                # Shorten the QR link while the board is selecting the message:
+                # the network call (cached after the first print) runs inside
+                # the START->DATA wait, so it adds no time to the print job.
+                # Board replies queue in the socket and are read right after.
+                # Falls back to the full URL if shortening fails.
+                t0        = time.monotonic()
+                qr_url    = self.clean_url(shorten_url(url, log=logger)) or url
+                remaining = START_TO_DATA_DELAY - (time.monotonic() - t0)
+                self._read_replies(max(remaining, 0.2), "START")
                 self._send(
-                    self._build_packet("A55A01100100", self._data_json(url, dt)),
+                    self._build_packet("A55A01100100", self._data_json(qr_url, dt)),
                     "DATA"
                 )
                 self._read_replies(DATA_ACK_WAIT, "DATA")
