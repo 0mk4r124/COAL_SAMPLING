@@ -99,6 +99,29 @@
                             <i class="fas fa-redo"></i> Retake Failed Cycle
                         </button>
 
+                        <!-- AUGER CONTROL (manual X/Y move + home, idle only) -->
+                        <div class="dash-auger" id="augerControl" title="Auger control — only while no vehicle is being sampled">
+                            <div class="dash-auger-row">
+                                <label for="augerX">X</label>
+                                <input type="number" id="augerX" class="form-control form-control-sm"
+                                       min="0" max="100" step="1" placeholder="%" disabled>
+                                <span class="dash-auger-pct">%</span>
+                                <label for="augerY">Y</label>
+                                <input type="number" id="augerY" class="form-control form-control-sm"
+                                       min="0" max="100" step="1" placeholder="%" disabled>
+                                <span class="dash-auger-pct">%</span>
+                                <button class="btn btn-primary btn-sm fw-semibold" id="augerMoveBtn"
+                                        onclick="augerMove()" disabled>MOVE</button>
+                            </div>
+                            <div class="dash-auger-row">
+                                <button class="btn btn-secondary btn-sm fw-semibold" id="augerHomeBtn"
+                                        onclick="augerHome()" disabled>
+                                    <i class="fas fa-home"></i> Home Auger
+                                </button>
+                                <span class="dash-auger-msg" id="augerMsg">Auger control — idle only</span>
+                            </div>
+                        </div>
+
                         <!-- STATUS -->
                         <div class="alert alert-info" id="statusPanel">
                             <div class="d-flex align-items-center gap-2">

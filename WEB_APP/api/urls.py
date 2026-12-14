@@ -21,6 +21,7 @@ urlpatterns = [
     path('ai_position_decision/', ai_position_decision, name='ai_position_decision'),
     path('vehicle_presence_confirm/', vehicle_presence_confirm, name='vehicle_presence_confirm'),
     path('dashboard_stats/', dashboard_stats, name='dashboard_stats'),
+    path('auger_control/', auger_control, name='auger_control'),
 
     path('health_status/', health_status, name='health_status'),
     path('live-ip-camera', live_ip_camera, name='live-ip-camera'),
