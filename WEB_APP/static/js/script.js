@@ -32,8 +32,8 @@ let hardBlockedUID    = null;
 let vehicleConfirmOpen      = false;
 let vehicleConfirmInstance  = null;
 let vehicleConfirmUID       = null;
-let vehicleConfirmRemaining = 0;      // seconds, re-anchored on every poll
-let vehicleConfirmAt        = 0;      // Date.now() of that anchor
+let vehicleConfirmDeadline  = 0;      // Date.now() ms when the 5 min window ends
+let vehicleConfirmDeadlineUID = null; // session the deadline belongs to
 let vehicleConfirmTimer     = null;
 
 function getCookie(name) {
@@ -1092,8 +1092,32 @@ document.addEventListener('DOMContentLoaded', function() {
 const VEHICLE_CONFIRM_BTN_HTML = '<i class="fas fa-check"></i> YES — Vehicle Is Present';
 
 function vehicleConfirmSecondsLeft() {
-    const gone = Math.floor((Date.now() - vehicleConfirmAt) / 1000);
-    return Math.max(0, vehicleConfirmRemaining - gone);
+    return Math.max(0, Math.ceil((vehicleConfirmDeadline - Date.now()) / 1000));
+}
+
+// The 5 min window starts when the popup first opens for a session and is
+// never restarted by later polls. A server value is only used to START the
+// window (e.g. after a page reload mid-wait) or to bring the deadline EARLIER;
+// a missing/invalid value (null) never moves it.
+function setVehicleConfirmDeadline(data) {
+    const total  = Number(data.confirm_timeout) || 300;
+    const server = (data.confirm_remaining === null || data.confirm_remaining === undefined)
+        ? NaN : Number(data.confirm_remaining);
+    const serverOk = Number.isFinite(server) && server >= 0 && server <= total;
+
+    if (vehicleConfirmDeadlineUID !== data.uid || !vehicleConfirmDeadline) {
+        const secs = serverOk ? server : total;
+        vehicleConfirmDeadline    = Date.now() + secs * 1000;
+        vehicleConfirmDeadlineUID = data.uid;
+        return;
+    }
+
+    if (serverOk) {
+        const serverDeadline = Date.now() + server * 1000;
+        if (serverDeadline < vehicleConfirmDeadline - 5000) {
+            vehicleConfirmDeadline = serverDeadline;
+        }
+    }
 }
 
 function tickVehicleConfirm() {
@@ -1116,9 +1140,8 @@ function tickVehicleConfirm() {
 function showVehicleConfirmModal(data) {
     vehicleConfirmUID = data.uid;
 
-    // Re-anchor the countdown on every poll; the server value is authoritative
-    vehicleConfirmRemaining = Number(data.confirm_remaining) || 0;
-    vehicleConfirmAt        = Date.now();
+    // Start the window once per session; later polls never restart it
+    setVehicleConfirmDeadline(data);
 
     const label = document.getElementById('vehicleConfirmVehicle');
     if (label) {

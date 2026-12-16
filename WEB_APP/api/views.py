@@ -804,12 +804,10 @@ def get_current_status(request):
                 })
  
             if current_state == "VEHICLE_CONFIRM_WAIT":
-                # Countdown is anchored on PLC_COMM.UPDATED, which the manager
-                # stamps (naive local) when it enters this state and does not
-                # touch again until the state changes.
-                entered   = _parse_stamp(plc.updated)
-                waited    = int((datetime.now() - entered).total_seconds()) if entered else 0
-                remaining = max(0, VEHICLE_CONFIRM_TIMEOUT - max(0, waited))
+                # Seconds left, or None when it can't be worked out reliably —
+                # the dashboard then keeps its own 5 min countdown from the
+                # moment the popup opened (it never restarts it).
+                remaining = _vehicle_confirm_remaining(plc)
                 return JsonResponse({
                     "status": "blocked",
                     "reason": "VEHICLE_CONFIRM",
@@ -1156,6 +1154,45 @@ def ai_position_decision(request):
 # Keep in step with VEHICLE_CONFIRM_TIMEOUT in SCRIPTS/MAIN_MANAGER.py
 VEHICLE_CONFIRM_TIMEOUT  = 300   # 5 minutes
 VEHICLE_CONFIRM_DECISION = "VEHICLE_CONFIRMED"
+
+
+def _vehicle_confirm_remaining(plc):
+    """
+    Seconds left in the VEHICLE_CONFIRM_WAIT window, or None if unknown.
+
+    The window is anchored on PLC_COMM.UPDATED, which MAIN_MANAGER stamps with
+    its own naive local clock (datetime.now()) when it enters the state. That
+    cannot be compared with datetime.now() here: on Linux (Vikram, Ubuntu)
+    Django forces this process to TIME_ZONE='UTC' via time.tzset(), so the
+    stamp looked ~5.5 h in the future, the wait clamped to 0 and every poll
+    answered "300 s left" — the popup countdown kept resetting to 05:00.
+
+    So the difference is taken inside MySQL, where UPDATED and NOW() share the
+    server's clock (Django does not set a session time zone for MySQL). Any
+    value outside the possible range (clock mismatch) is treated as unknown,
+    and the dashboard falls back to its own countdown instead of resetting.
+    """
+    from django.db import connection
+
+    waited = None
+    try:
+        with connection.cursor() as cur:
+            cur.execute(
+                "SELECT TIMESTAMPDIFF(SECOND, UPDATED, NOW()) FROM PLC_COMM WHERE ID = %s",
+                [plc.id],
+            )
+            row = cur.fetchone()
+            if row and row[0] is not None:
+                waited = int(row[0])
+    except Exception as e:
+        print(f"[WARN] _vehicle_confirm_remaining: {e}")
+
+    # The manager leaves this state as soon as the window runs out, so a real
+    # wait is never negative and never much past the timeout.
+    if waited is None or waited < -5 or waited > VEHICLE_CONFIRM_TIMEOUT + 60:
+        return None
+    return max(0, VEHICLE_CONFIRM_TIMEOUT - max(0, waited))
+
 
 @csrf_exempt
 def vehicle_presence_confirm(request):
