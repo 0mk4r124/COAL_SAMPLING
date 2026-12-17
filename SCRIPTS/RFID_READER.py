@@ -9,14 +9,14 @@ from DEPENDANT.MQTT import MQTT
 from DEPENDANT.LOGGING import initializeLogger
 from LOGIC import is_truck_below_line
 
-BASE_FILE_PATH = os.environ.get('BASE_FILE_PATH', 'C:/Users/COAL_SAMPLING_1/PRODUCTION_CODE/COAL_SAMPLING/')
+BASE_FILE_PATH = os.environ.get('BASE_FILE_PATH', '/home/coal_sampling_vikram/VIKRAM_COAL_SAMPLING/PRODUCTION_CODE/COAL_SAMPLING')
 LOGS_PATH = BASE_FILE_PATH + "DEBUG/" + "LOGS/"
 
 # Initialize logger
 logger = initializeLogger("RFID_READER", LOGS_PATH=LOGS_PATH)
 
 TCP_IP = "192.168.0.200"
-TCP_PORT = 200
+TCP_PORT = 100
 BUFFER_SIZE = 1024
 DEBOUNCE_WINDOW_SEC = 5.0
 TOPIC_OUT = "rfid/status"
@@ -63,7 +63,7 @@ def main():
                     rfid = data.decode(errors="ignore").strip()
                     rfid = str(rfid)[1:]
 
-                    if len(rfid)<30 and rfid not in ig_rfids:
+                    if rfid: # len(rfid)<30 and 
 
                         logger.debug(f"Tag raw={raw}  decoded={rfid!r}")
                         # if is_truck_below_line(image_path=image_path):
