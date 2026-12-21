@@ -1254,7 +1254,7 @@ class Manager:
     # Which cameras to freeze when an attempt fails. CAM1 is the ROI/coal view
     # the AI judges on, CAM3 is the wide auger view — between them an operator
     # can tell an AI misread from genuinely hard material.
-    ATTEMPT_SNAPSHOT_CAMS = ("CAM3", ) # "CAM1",
+    ATTEMPT_SNAPSHOT_CAMS = ("CAM1", ) # Vikram: CAM1 = whole view (CAM3 = auger view, used by AI),
 
     def _snapshot_attempt(self, seq: int, reason: str | None) -> str | None:
         """
