@@ -2659,7 +2659,7 @@ TOTAL_CYCLES    = 3
 HOME_POSITION_TIMEOUT = 200 # Wait up to x seconds for auger to return to home position before aborting
 SAMPLE_CYCLE_TIMEOUT = 600
 POSITION_CONFIRMATION_TIMEOUT = 300
-CLOSE_CYCLE_WAIT_TIME = 45    # Wait 0.45 minute AFTER auger is home + CYCLE_COMPLETE=1, then cycle stop
+CLOSE_CYCLE_WAIT_TIME = 35    # Wait 0.35 minute AFTER auger is home + CYCLE_COMPLETE=1, then cycle stop
 FINAL_HOME_TIMEOUT    = 120   # Max wait for the auger to come home by itself after the last cycle
 HOME_POLL_SEC         = 2     # How often to poll the home FBs / CYCLE_COMPLETE tag
 SET_BUCKET_WAIT_TIMEOUT = 120 # Wait up to x seconds for bucket set confirmation before aborting
