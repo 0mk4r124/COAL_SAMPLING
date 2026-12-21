@@ -1881,8 +1881,8 @@ def generate_sampling_report(report_data: dict) -> bool:
 #   but it is no longer passed to Ghostscript as a preset.
 # ═══════════════════════════════════════════════════════════════════════════════
 
-PDF_IMG_MAX_DIM  = int(os.environ.get("PDF_IMG_MAX_DIM", "1440"))   # px, long side
-PDF_JPEG_QUALITY = int(os.environ.get("PDF_JPEG_QUALITY", "60"))    # 1-95
+PDF_IMG_MAX_DIM  = int(os.environ.get("PDF_IMG_MAX_DIM", "1280"))   # px, long side
+PDF_JPEG_QUALITY = int(os.environ.get("PDF_JPEG_QUALITY", "50"))    # 1-95
 PDF_IMG_DPI      = int(os.environ.get("PDF_IMG_DPI", "200"))        # Ghostscript fallback only
 
 
