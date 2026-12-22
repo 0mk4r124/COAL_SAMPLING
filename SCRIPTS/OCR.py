@@ -64,7 +64,14 @@ PADDING_RATIO        = 0.05     # extra margin around the box so edge letters ar
 FLIP_PLATE           = False    # True only if the camera gives a mirrored plate
 MIN_OCR_SCORE        = 0.80     # below this the result is marked CHECK
 
-# "medium" = most accurate, slowest | "small" = balanced | "tiny" = fastest.
+# True  -> GPU for both plate detection and OCR. Without a usable GPU it falls
+#          back to CPU and says so in the log, so the same code runs everywhere.
+# False -> always CPU.
+# PaddleOCR needs the paddlepaddle-gpu package; plain paddlepaddle is CPU only.
+USE_GPU = True
+GPU_ID  = 0
+
+# "medium" = highest PP-OCRv6 model, most accurate | "small" = balanced | "tiny" = fastest.
 # The first run downloads the chosen model once, so it needs internet.
 OCR_MODEL_SIZE = "medium"
 
@@ -252,6 +259,23 @@ def _result(uid, status, number="", raw_text="", ocr_confidence=0.0,
             "detection_confidence": detection_confidence, "crop_path": crop_path}
 
 
+def ocr_device() -> str:
+    """'gpu:0' when USE_GPU is on and Paddle can really use the GPU, else 'cpu'."""
+    if not USE_GPU:
+        return "cpu"
+    try:
+        import paddle
+        if not paddle.device.is_compiled_with_cuda():
+            _log("PaddleOCR on CPU: this is the CPU build of paddle, install paddlepaddle-gpu", "warning")
+        elif paddle.device.cuda.device_count() <= GPU_ID:
+            _log(f"PaddleOCR on CPU: GPU {GPU_ID} not found", "warning")
+        else:
+            return f"gpu:{GPU_ID}"
+    except Exception as e:
+        _log(f"PaddleOCR on CPU: GPU check failed: {e}", "warning")
+    return "cpu"
+
+
 class PlateReader:
 
     def __init__(self):
@@ -265,17 +289,33 @@ class PlateReader:
             _log("Loading Mask R-CNN model...")
             t0 = time.time()
             self.model = MASKRCNN("NumberPlate", MODEL_CONFIG_PATH, MODEL_PATH, MODEL_FILE,
-                                  CONFIDENCE_THRESHOLD, CLASS_JSON, debugMode=False)
-            _log(f"Mask R-CNN ready in {time.time() - t0:.1f}s")
+                                  CONFIDENCE_THRESHOLD, CLASS_JSON,
+                                  debugMode=not USE_GPU,       # True forces CPU in INFERENCE.py
+                                  GPU_ID=GPU_ID)
+            _log(f"Mask R-CNN ready on {self.model.predictor.cfg.MODEL.DEVICE} in {time.time() - t0:.1f}s")
         if self.ocr is None:
-            from paddleocr import PaddleOCR
-            _log(f"Loading PaddleOCR (PP-OCRv6 {OCR_MODEL_SIZE}, CPU)...")
-            t0 = time.time()
-            self.ocr = PaddleOCR(text_detection_model_name=f"PP-OCRv6_{OCR_MODEL_SIZE}_det",
-                                 text_recognition_model_name=f"PP-OCRv6_{OCR_MODEL_SIZE}_rec",
-                                 use_doc_orientation_classify=False, use_doc_unwarping=False,
-                                 use_textline_orientation=False, enable_mkldnn=False, device="cpu")
-            _log(f"PaddleOCR ready in {time.time() - t0:.1f}s")
+            device = ocr_device()
+            try:
+                self.ocr = self._load_ocr(device)
+            except Exception:
+                if device == "cpu":
+                    raise
+                _log(f"PaddleOCR failed on {device}, using CPU instead:\n{traceback.format_exc()}", "error")
+                self.ocr = self._load_ocr("cpu")
+
+    @staticmethod
+    def _load_ocr(device):
+        from paddleocr import PaddleOCR
+        _log(f"Loading PaddleOCR (PP-OCRv6 {OCR_MODEL_SIZE}, {device})...")
+        t0 = time.time()
+        ocr = PaddleOCR(text_detection_model_name=f"PP-OCRv6_{OCR_MODEL_SIZE}_det",
+                        text_recognition_model_name=f"PP-OCRv6_{OCR_MODEL_SIZE}_rec",
+                        use_doc_orientation_classify=False, use_doc_unwarping=False,
+                        use_textline_orientation=False, enable_mkldnn=False, device=device)
+        # One blank read: a GPU / CUDA problem shows up here, not on a truck.
+        list(ocr.predict(input=np.full((64, 256, 3), 255, np.uint8)))
+        _log(f"PaddleOCR ready on {device} in {time.time() - t0:.1f}s")
+        return ocr
 
     def read(self, uid: str, image_path: str) -> dict:
         """Read the plate in one vehicle photo. Never raises."""
