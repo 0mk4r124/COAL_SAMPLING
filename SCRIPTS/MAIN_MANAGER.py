@@ -91,6 +91,10 @@ HARD_MATERIAL_CONSECUTIVE_LIMIT = 2
 # If nobody answers the popup, default to MANUAL (see the note in the handler)
 HARD_DECISION_TIMEOUT = 600     # 10 minutes
 
+# ── Number plate OCR (OCR.py service) ─────────────────────────────────────────
+NUMBER_PLATE_OCR_ENABLED = True   # True  -> read the number plate from the vehicle photo
+                                  # False -> bypass OCR completely, cycle runs as before
+
 # ── Vehicle presence confirmation (single sensor) ─────────────────────────────
 # Only one presence sensor (TRUCK_PRESENT2). When it sees the truck, the
 # dashboard asks the operator "Vehicle is present — YES?". No answer within
@@ -139,6 +143,7 @@ IN_TOPICS = (
     "plc_barrier/status",
     "plc_sampler/status",
     "rfid/status",
+    "ocr/status",
 )
 
 # Initialize logger
@@ -890,6 +895,7 @@ class Manager:
     def _sampler(self, **kw): self.mqtt.publish("manager/plc_sampler", kw)
     def _printer(self, **kw): self.mqtt.publish("manager/printer",     kw)
     def _rfid(self, **kw):    self.mqtt.publish("manager/rfid",     kw)
+    def _ocr(self, **kw):     self.mqtt.publish("manager/ocr",      kw)
 
     def _flush_topic(self, topic: str):
         flushed = 0
@@ -915,6 +921,53 @@ class Manager:
         # Update database with new state
         if self.uid:
             db_update_plc_comm(self.uid, new_state.name)
+
+    # ── Number plate OCR ──────────────────────────────────────────────────────
+
+    def _request_plate_ocr(self):
+        """
+        Ask OCR.py to read the plate from this vehicle's photo. Fire-and-forget:
+        nothing in the cycle waits for the answer. OCR.py waits for the photo
+        itself, so this can be sent straight after the camera command.
+        """
+        if not NUMBER_PLATE_OCR_ENABLED:
+            print("[MANAGER] Number plate OCR bypassed (NUMBER_PLATE_OCR_ENABLED = False)")
+            logger.info("Number plate OCR bypassed (NUMBER_PLATE_OCR_ENABLED = False)")
+            return
+
+        self._sample_info["number_plate"]        = ""    # stays empty unless a number is read
+        self._sample_info["number_plate_status"] = "REQUESTED"
+        self._ocr(action="read_plate", uid=self.uid, image_path=self.paths["VEHICLE_IMG_PATH"])
+        print(f"[MANAGER] Number plate OCR requested for {self.uid}")
+        logger.info(f"Number plate OCR requested for {self.uid}")
+
+    def _check_plate_ocr_result(self):
+        """
+        Called on every pass of run(). Stores the plate read by OCR.py in
+        VEHICLE_LOGS.SAMPLE_INFO. VEHICLE_MASTER is never changed from here.
+        """
+        msg = self._pop("ocr/status")
+        if not msg:
+            return
+        try:
+            if not self.uid or msg.get("uid") != self.uid:
+                logger.warning(f"Number plate result for a finished session ignored: {msg}")
+                return
+
+            number = msg.get("number") or ""
+            status = msg.get("status") or ""
+            self._sample_info["number_plate"]        = number
+            self._sample_info["number_plate_status"] = status
+            db_update_sample_info(self.uid, self._sample_info)
+
+            registered = (self.vehicle or {}).get("VEHICLE_NUMBER") or ""
+            text = (f"Number plate OCR: read='{number}' status={status} "
+                    f"raw='{msg.get('raw_text')}' score={msg.get('ocr_confidence')} "
+                    f"| registered='{registered}'")
+            print(f"[MANAGER] {text}")
+            logger.info(f"{text} crop={msg.get('crop_path')}")
+        except Exception:
+            logger.error(f"{traceback.format_exc()}")
 
     def _elapsed(self) -> float:
         return time.time() - self._state_entered_at
@@ -1670,6 +1723,7 @@ class Manager:
 
         print("[MANAGER] Sending open barrier command ")
         self._cam(action="cam2_single", path=self.paths["VEHICLE_IMG_PATH"])
+        self._request_plate_ocr()
         self._barrier(action="open_barrier")
         # self._cam(action="sample_capture_start", uid=self.uid)
         time.sleep(1)
@@ -2584,6 +2638,7 @@ class Manager:
         try:
             while True:
                 try:
+                    self._check_plate_ocr_result()
                     handler_name = self.HANDLERS.get(self.state)
                     if handler_name:
                         getattr(self, handler_name)()
