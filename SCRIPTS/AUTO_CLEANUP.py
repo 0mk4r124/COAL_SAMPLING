@@ -6,10 +6,11 @@ SERVICE_MANAGER/MANAGE.py and, once a day at AUTO_CLEANUP_TIME (default
 23:00, PC local time), deletes files older than AUTO_CLEANUP_DAYS (default 7)
 from:
 
-    RESULT/        image files only (.jpg/.jpeg/.png/.bmp) - everything else stays
-    INF/           all files except PDFs
-    RAW_IMG/       all files except PDFs (camera frames and raw-image zips)
-    RAW_SYNC_TMP/  all files except PDFs (TRAINING_SYNC zip parts)
+    DEBUG/RESULT/        image files only (.jpg/.jpeg/.png/.bmp) - everything else stays
+    DEBUG/RAW_IMG/       all files except PDFs (camera frames and raw-image zips)
+    DEBUG/NUMBER_PLATE/  image files only (plate crops from OCR.py)
+    INF/                 all files except PDFs
+    RAW_SYNC_TMP/        all files except PDFs (TRAINING_SYNC zip parts)
 
 Rules
   * PDFs are NEVER deleted, in any folder.
@@ -17,7 +18,7 @@ Rules
     Sync state (RAW_SYNC_STATE.json, Azure/OneDrive status) is not consulted.
   * Database rows are not touched. Dashboard links to deleted images will
     simply show no image.
-  * Folders left empty after the sweep are removed (the four roots are kept).
+  * Folders left empty after the sweep are removed (the listed folders are kept).
   * No MQTT, no DB, no contact with MAIN_MANAGER / PLC / cameras: it only
     reads and deletes files, so it can fail or be stopped without touching
     the sampling flow.
@@ -60,12 +61,15 @@ RETRY_MINUTES  = 30
 IMG_EXTS = (".jpg", ".jpeg", ".png", ".bmp")
 PDF_EXTS = (".pdf",)
 
-# folder name -> True = delete images only, False = delete everything but PDFs
+# folder (relative to BASE_FILE_PATH) -> True = delete images only,
+#                                        False = delete everything but PDFs
+# Must match RESULT_IMG_PATH / RAW_IMG_PATH / INF_IMG in MAIN_MANAGER.py.
 TARGETS = {
-    "RESULT":       True,
-    "INF":          False,
-    "RAW_IMG":      False,
-    "RAW_SYNC_TMP": False,
+    "DEBUG/RESULT":       True,
+    "DEBUG/RAW_IMG":      False,
+    "DEBUG/NUMBER_PLATE": True,
+    "INF":                False,
+    "RAW_SYNC_TMP":       False,
 }
 
 logger = initializeLogger("AUTO_CLEANUP", LOGS_PATH=LOGS_PATH)
