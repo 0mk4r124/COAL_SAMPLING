@@ -1,13 +1,16 @@
 import socket
+import sys
 import time
 import traceback
 import os
+
+import numpy as np
 
 from datetime import datetime
 
 from DEPENDANT.MQTT import MQTT
 from DEPENDANT.LOGGING import initializeLogger
-from LOGIC import is_truck_below_line
+from LOGIC import is_truck_in_region
 
 BASE_FILE_PATH = os.environ.get('BASE_FILE_PATH', '/home/coal_sampling_vikram/VIKRAM_COAL_SAMPLING/PRODUCTION_CODE/COAL_SAMPLING/')
 LOGS_PATH = BASE_FILE_PATH + "DEBUG/" + "LOGS/"
@@ -36,7 +39,77 @@ RFIDS_MAX_CHARS = 500
 RFIDS_SEPARATOR = "|"
 
 ig_rfids = ["C80700000000000001F8"]
-image_path = os.path.join(BASE_FILE_PATH, "TEMP_IMG", "CAM2_REDUCED.jpg")
+
+# ── Truck present check (CAM2) ────────────────────────────────────────────────
+# A scan starts only when CAM2 shows a truck at the barrier. The region is
+# TRUCK_REGION in LOGIC.py. False -> bypass, tags are read as before.
+TRUCK_CHECK_ENABLED = True
+TRUCK_CHECK_GAP     = 1.0   # s between checks while there is no truck
+CAM2_IMG_MAX_AGE    = 5     # s, an older picture means the camera has stopped
+image_path       = os.path.join(BASE_FILE_PATH, "DEBUG", "TEMP_IMG", "CAM2_REDUCED.jpg")
+truck_debug_path = os.path.join(BASE_FILE_PATH, "DEBUG", "TEMP_IMG", "CAM2_TRUCK_CHECK.jpg")
+
+
+class TruckGate:
+    """Tells whether a truck is at the barrier. Any problem counts as 'no truck'."""
+
+    REPEAT_LOG_SEC = 30     # the same "no truck" reason is logged again after this
+
+    def __init__(self):
+        self.last_check = 0.0
+        self.last_reason = None
+        self.last_log = 0.0
+
+    def load(self):
+        """Loads the AI model at start, so the first truck does not wait for it."""
+        if not TRUCK_CHECK_ENABLED:
+            print("[RFID] Truck check bypassed (TRUCK_CHECK_ENABLED = False)")
+            logger.info("Truck check bypassed (TRUCK_CHECK_ENABLED = False)")
+            return
+        try:
+            is_truck_in_region(img=np.zeros((540, 960, 3), np.uint8))
+            print("[RFID] Truck check model ready")
+            logger.info("Truck check model ready")
+        except Exception as e:
+            print(f"ERROR: Truck check model not loaded, will try again on the next tag: {e}")
+            logger.error(f"Truck check model not loaded: {e}", exc_info=True)
+
+    def truck_present(self):
+        if not TRUCK_CHECK_ENABLED:
+            return True
+        if time.time() - self.last_check < TRUCK_CHECK_GAP:
+            return False
+        try:
+            reason = self._check()
+        except Exception as e:
+            reason = f"truck check error: {e}"
+            logger.error(f"Truck check error: {e}", exc_info=True)
+        self.last_check = time.time()
+
+        if reason is None:
+            self.last_reason = None
+            print("[RFID] Truck present at the barrier")
+            logger.info("Truck present at the barrier")
+            return True
+        if reason != self.last_reason or time.time() - self.last_log >= self.REPEAT_LOG_SEC:
+            print(f"[RFID] Tag ignored: {reason}")
+            logger.info(f"Tag ignored: {reason}")
+            self.last_reason = reason
+            self.last_log = time.time()
+        return False
+
+    @staticmethod
+    def _check():
+        """None when a truck is present, else the reason."""
+        try:
+            age = time.time() - os.path.getmtime(image_path)
+        except OSError:
+            return f"CAM2 picture not found ({image_path})"
+        if age > CAM2_IMG_MAX_AGE:
+            return "CAM2 picture is old, check the camera service"
+        if is_truck_in_region(image_path=image_path, debug_path=truck_debug_path):
+            return None
+        return "no truck at the barrier"
 
 
 class RFIDFrameParser:
@@ -174,6 +247,9 @@ def main():
     rfids = []   # ordered: first tag read comes first
     reading_enabled = True  # State machine: True = reading, False = buffer clear mode
 
+    truck_gate = TruckGate()
+    truck_gate.load()
+
     parser = RFIDFrameParser()
     s = connect_reader()
 
@@ -218,6 +294,10 @@ def main():
                             continue
 
                         logger.debug(f"Tag frame={frame_hex}  epc={epc_hex}  rfid={rfid}")
+
+                        # Checked once per scan; later tags of the same truck are just added
+                        if not session_active and not truck_gate.truck_present():
+                            continue
 
                         if not session_active:
                             session_uid   = datetime.now().strftime("%Y%m%d%H%M%S")
@@ -286,4 +366,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    # Test the truck check on one photo, without the reader: python3 RFID_READER.py photo.jpg
+    if len(sys.argv) > 1:
+        out = os.path.splitext(sys.argv[1])[0] + "_TRUCK_CHECK.jpg"
+        print("TRUCK PRESENT" if is_truck_in_region(image_path=sys.argv[1], debug_path=out) else "NO TRUCK")
+        print(f"Picture saved: {out}")
+    else:
+        main()

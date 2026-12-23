@@ -1080,6 +1080,9 @@ CAM1_IGNORED_CLASSES = {"TRUCK_BODY"}
 
 
 def _get_model():
+    global _model
+    if _model is not None:
+        return _model
     _model = MASKRCNN(
         tag="coco",
         CONFIG_PATH="",
@@ -1157,6 +1160,71 @@ def is_truck_below_line(img=None, image_path=None, threshold_ratio=THRESHOLD_RAT
         
     cv2.imwrite(str(image_path).split(".")[0]+"_mask.jpg", img)
     return False
+
+
+# ── CAM2 truck present check (Vikram) ─────────────────────────────────────────
+# Part of the CAM2 picture where a truck counts, as a share of width / height:
+#   left 30% ignored (side road), lower 50% ignored (area after the barrier).
+# A truck counts when the middle of its bottom edge is inside this region.
+# Raise "top" to ignore trucks that are still far from the barrier.
+TRUCK_REGION = {"left": 0.30, "right": 1.00, "top": 0.00, "bottom": 0.50}
+
+# COCO often calls an Indian truck front "bus", so both names are accepted.
+TRUCK_LABELS  = {"truck", "bus"}
+TRUCK_MIN_ACC = 0.5
+
+
+def _detect_objects(img):
+    """COCO model on one picture. Returns [(label, score, (x1, y1, x2, y2))]."""
+    model = _get_model()
+    instances = model.predictor(img)["instances"].to("cpu")
+    boxes = instances.pred_boxes.tensor.numpy().astype(int)
+    return [(str(model.class_list[cls]), float(score), tuple(int(v) for v in box))
+            for box, cls, score in zip(boxes, instances.pred_classes.numpy(),
+                                       instances.scores.numpy())]
+
+
+def is_truck_in_region(img=None, image_path=None, region=None, debug_path=None):
+    """
+    Returns True if a truck is standing inside TRUCK_REGION.
+    Pass either an image array (img) OR an image_path.
+    debug_path: where to save the picture with the region and boxes drawn.
+    """
+    if img is None:
+        if image_path is None:
+            raise ValueError("Provide either img or image_path")
+        img = cv2.imread(image_path)
+    if img is None:                       # unreadable / missing frame
+        return False
+
+    region = region or TRUCK_REGION
+    h, w = img.shape[:2]
+    left, right  = int(w * region["left"]), int(w * region["right"])
+    top,  bottom = int(h * region["top"]),  int(h * region["bottom"])
+
+    present, trucks = False, []
+    for label, score, (x1, y1, x2, y2) in _detect_objects(img):
+        if label not in TRUCK_LABELS or score < TRUCK_MIN_ACC:
+            continue
+        inside = left <= (x1 + x2) // 2 <= right and top <= y2 <= bottom
+        present = present or inside
+        trucks.append((label, score, (x1, y1, x2, y2), inside))
+
+    if debug_path:
+        view = cv2.convertScaleAbs(img, alpha=0.4)          # ignored area is dark
+        view[top:bottom, left:right] = img[top:bottom, left:right]
+        cv2.rectangle(view, (left, top), (right - 1, bottom - 1), (0, 255, 255), 2)
+        for label, score, (x1, y1, x2, y2), inside in trucks:
+            color = (0, 255, 0) if inside else (0, 0, 255)
+            cv2.rectangle(view, (x1, y1), (x2, y2), color, 2)
+            cv2.circle(view, ((x1 + x2) // 2, y2), 6, color, -1)
+            cv2.putText(view, f"{label} {score:.2f}", (x1 + 5, max(20, y1 + 20)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
+        cv2.putText(view, "TRUCK PRESENT" if present else "NO TRUCK", (10, h - 15),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0) if present else (0, 0, 255), 2)
+        cv2.imwrite(debug_path, view)
+
+    return present
 
 
 def confirm_truck_present(get_frame, checks=5, required=None, delay=0.3):
