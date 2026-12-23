@@ -2667,7 +2667,7 @@ class Manager:
             db_error_log(self.uid, f"Session reset due to error : {msg}")
         
         # Signal RFID reader to resume reading
-        self.mqtt.publish("rfid/control", {"action": "cycle_reset"})
+        self._rfid(action="cycle_reset")
         self._mark_cycle_end()
 
         # A session that ends on an ERROR still gets its one summary mail if

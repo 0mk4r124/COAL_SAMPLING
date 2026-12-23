@@ -181,8 +181,12 @@ def main():
         while True:
 
             # ── Check for control messages from MAIN_MANAGER ──
-            control_msg = mq.pop(TOPIC_IN)
-            if control_msg:
+            # Take ALL waiting messages now. A finished cycle sends two, and a late
+            # second one would wipe a scan that has just started.
+            while True:
+                control_msg = mq.pop(TOPIC_IN)
+                if not control_msg:
+                    break
                 action = control_msg.get("action")
                 if action in ("cycle_completed", "cycle_reset"):
                     reading_enabled = True
@@ -190,6 +194,13 @@ def main():
                     session_active = False
                     print(f"[RFID] Received: {action} — resuming RFID reading")
                     logger.info(f"Received: {action} — resuming RFID reading")
+                elif action == "disable_reading":
+                    # Retake from the dashboard: MAIN_MANAGER already has the tags
+                    reading_enabled = False
+                    rfids.clear()
+                    session_active = False
+                    print("[RFID] Received: disable_reading — paused until the cycle ends")
+                    logger.info("Received: disable_reading — paused until the cycle ends")
 
             try:
                 data = s.recv(BUFFER_SIZE)
