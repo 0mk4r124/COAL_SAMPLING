@@ -137,9 +137,10 @@ def is_truck_below_line(img=None, image_path=None, threshold_ratio=THRESHOLD_RAT
 # Part of the CAM2 picture where a truck counts, as a share of width / height.
 # Set for the CAM2 view of 23-Dec-2026; check it again if the camera is moved.
 #   left   0.30  side road ignored        right  0.70  steel column ignored
-#   top    0.55  waiting trucks ignored   bottom 0.88  area after the barrier ignored
+#   top    0.70  trucks not yet at barrier  bottom 0.88  area after the barrier ignored
 # A truck counts when the middle of its bottom edge is inside this region.
-TRUCK_REGION = {"left": 0.30, "right": 0.70, "top": 0.55, "bottom": 0.88}
+# Lower "top" = truck counts earlier, but the number plate is smaller in the OCR photo.
+TRUCK_REGION = {"left": 0.30, "right": 0.70, "top": 0.70, "bottom": 0.88}
 
 # Class names from coal_sampling_27aug.json
 TRUCK_LABELS  = {"TRUCK_FRONT"}
