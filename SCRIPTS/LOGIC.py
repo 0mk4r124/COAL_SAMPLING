@@ -1169,14 +1169,34 @@ def is_truck_below_line(img=None, image_path=None, threshold_ratio=THRESHOLD_RAT
 # Raise "top" to ignore trucks that are still far from the barrier.
 TRUCK_REGION = {"left": 0.30, "right": 1.00, "top": 0.00, "bottom": 0.50}
 
-# COCO often calls an Indian truck front "bus", so both names are accepted.
-TRUCK_LABELS  = {"truck", "bus"}
+# Class names from coal_sampling_27aug.json
+TRUCK_LABELS  = {"TRUCK_FRONT"}
 TRUCK_MIN_ACC = 0.5
+
+_truck_model = None
+
+
+def _get_truck_model():
+    """Our trained coal sampling model (no download), loaded once and reused."""
+    global _truck_model
+    if _truck_model is None:
+        model_dir = os.path.join(BASE_FILE_PATH, "MODEL", "coal_sampling_model_27aug")
+        _truck_model = MASKRCNN(
+            "TruckCheck",
+            os.path.join(BASE_FILE_PATH, "MODEL", "configs", "COCO-InstanceSegmentation",
+                         "mask_rcnn_R_101_FPN_3x.yaml"),
+            model_dir,
+            MODEL_FILE,
+            TRUCK_MIN_ACC,
+            os.path.join(model_dir, "coal_sampling_27aug.json"),
+            debugMode=False,
+        )
+    return _truck_model
 
 
 def _detect_objects(img):
-    """COCO model on one picture. Returns [(label, score, (x1, y1, x2, y2))]."""
-    model = _get_model()
+    """Trained model on one picture. Returns [(label, score, (x1, y1, x2, y2))]."""
+    model = _get_truck_model()
     instances = model.predictor(img)["instances"].to("cpu")
     boxes = instances.pred_boxes.tensor.numpy().astype(int)
     return [(str(model.class_list[cls]), float(score), tuple(int(v) for v in box))
