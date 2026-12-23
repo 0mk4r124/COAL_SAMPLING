@@ -140,7 +140,8 @@ def is_truck_below_line(img=None, image_path=None, threshold_ratio=THRESHOLD_RAT
 #   top    0.63  trucks not yet at barrier  bottom 0.88  area after the barrier ignored
 # A truck counts when the middle of its bottom edge is inside this region.
 # Lower "top" = truck counts earlier, but the number plate is smaller in the OCR photo.
-TRUCK_REGION = {"left": 0.30, "right": 0.70, "top": 0.63, "bottom": 0.88}
+# TRUCK_REGION = {"left": 0.30, "right": 0.70, "top": 0.63, "bottom": 0.88}
+TRUCK_REGION = {"left": 0.34, "right": 0.69, "top": 0.58, "bottom": 0.91}
 
 # Class names from coal_sampling_27aug.json
 TRUCK_LABELS  = {"TRUCK_FRONT"}
