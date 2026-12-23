@@ -10,6 +10,8 @@ let modalOpen = false;
 // State management variables
 let currentUID = null;
 let vehicleDetailsModalOpen = false;
+let plateUID    = null;    // session the number in the Add Vehicle popup belongs to
+let plateEdited = false;   // operator typed in the field, so OCR must not touch it
 let emergencyModalOpen = false;
 let autoManualModalOpen = false;
 let statusCheckInterval = null;
@@ -172,7 +174,43 @@ document.getElementById('vendorNameInput').addEventListener('input', function ()
 
 document.getElementById("vehicleNumberInput").addEventListener("input", function() {
     this.value = this.value.toUpperCase();
+    plateEdited = true;
 });
+
+// Add Vehicle popup: fill in the number plate read by the camera (OCR.py).
+// Runs on every status poll, because the read can finish after the popup opens.
+// Nothing read -> the field stays empty and the operator types the number.
+function showPlateInPopup(data) {
+    const input = document.getElementById('vehicleNumberInput');
+    const hint  = document.getElementById('plateHint');
+
+    if (plateUID !== data.uid) {               // new truck: drop the last truck's number
+        plateUID    = data.uid;
+        plateEdited = false;
+        input.value = '';
+        document.getElementById('rfidInput').value = data.rfids || '';
+    }
+
+    const info = data.sample_info || {};
+    let text = '', tone = 'text-muted';
+
+    if (info.number_plate) {
+        if (!plateEdited) input.value = info.number_plate;
+        if (info.number_plate_status === 'OK') {
+            text = `Read by camera: ${info.number_plate}. Please check before submitting.`;
+            tone = 'text-success';
+        } else {
+            text = `Camera is not sure: ${info.number_plate}. Please check and correct it.`;
+            tone = 'text-danger';
+        }
+    } else if (info.number_plate === '') {     // undefined = OCR is switched off
+        text = info.number_plate_done
+            ? 'Number plate could not be read. Please enter it manually.'
+            : 'Reading number plate from camera...';
+    }
+    hint.className   = 'form-text fs-6 mx-3 ' + tone;
+    hint.textContent = text;
+}
 
 document.getElementById('vehicleDetailsModal').addEventListener('hidden.bs.modal', function () {
     vehicleDetailsModalOpen = false;
@@ -248,6 +286,8 @@ function updateCurrentStatus() {
                 const modal = new bootstrap.Modal(document.getElementById('vehicleDetailsModal'));
                 modal.show();
             }
+
+            if (data.add_vehicle === "YES") showPlateInPopup(data);
 
             document.getElementById('currentState').textContent = data.current_state || 'IDLE';
             document.getElementById('dashVendorName').textContent = data.vendor_name || 'NOT FOUND';

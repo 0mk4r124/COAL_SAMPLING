@@ -20,6 +20,7 @@ TCP_PORT = 100
 BUFFER_SIZE = 1024
 DEBOUNCE_WINDOW_SEC = 5.0
 TOPIC_OUT = "rfid/status"
+TOPIC_SCAN = "rfid/scan_started"   # first tag seen: MAIN_MANAGER starts the number plate OCR
 TOPIC_IN = "manager/rfid"
 
 ig_rfids = ["C80700000000000001F8"]
@@ -74,6 +75,7 @@ def main():
                                 rfids = set()
                                 print(f"[RFID] Session started: {session_uid}")
                                 logger.info(f"Session started: {session_uid}")
+                                mq.publish(TOPIC_SCAN, {"uid": session_uid})
 
                             if rfid not in rfids:
                                 last_seen = time.time() 

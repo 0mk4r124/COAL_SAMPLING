@@ -84,6 +84,16 @@ HARD_MATERIAL_CONSECUTIVE_LIMIT = 2
 # If nobody answers the popup, default to MANUAL (see the note in the handler)
 HARD_DECISION_TIMEOUT = 600     # 10 minutes
 
+# ── Number plate OCR (OCR.py service) ─────────────────────────────────────────
+NUMBER_PLATE_OCR_ENABLED = True   # True  -> read the number plate from the vehicle photo
+                                  # False -> bypass OCR completely, cycle runs as before
+# The first photo is read on the FIRST RFID tag, while the scan is still running.
+# More tries (new photo each time) follow until the plate is read clearly, the
+# vehicle is found in the DB, or the tries run out.
+NUMBER_PLATE_OCR_TRIES     = 5    # total tries per vehicle
+NUMBER_PLATE_OCR_RETRY_GAP = 3    # s between tries
+NUMBER_PLATE_OCR_TIMEOUT   = 60   # s to wait for OCR.py before the next try (Dhar runs on CPU)
+
 # ── Sample image collection (training data) ───────────────────────────────────
 SAMPLE_CAPTURE_ENABLED  = False
 SAMPLE_CAPTURE_CAMS     = ("CAM1", "CAM2", "CAM3")
@@ -124,6 +134,8 @@ IN_TOPICS = (
     "plc_barrier/status",
     "plc_sampler/status",
     "rfid/status",
+    "rfid/scan_started",
+    "ocr/status",
 )
 
 # Initialize logger
@@ -716,6 +728,27 @@ def db_update_sample_info(uid: str, info: dict) -> bool:
         if db: db.close()
     return False
 
+def db_save_plate_info(uid: str, info: dict) -> bool:
+    """
+    Same as db_update_sample_info but leaves UPDATE_TIME alone: the dashboard
+    takes UPDATE_TIME as the end of the session, which would freeze its timer
+    while the vehicle is still waiting to be registered.
+    """
+    db = None
+    try:
+        db = _db_connect()
+        cur = db.cursor()
+        cur.execute("UPDATE VEHICLE_LOGS SET SAMPLE_INFO = %s WHERE UID = %s",
+                    (json.dumps(info), uid))
+        db.commit()
+        return True
+    except Exception as e:
+        print(f"[DB] db_save_plate_info error: {e}")
+        logger.error(f"{traceback.format_exc()}")
+    finally:
+        if db: db.close()
+    return False
+
 def db_read_decision(uid: str) -> str:
     """Read the operator's decision from PLC_COMM (written by the web app)."""
     db = None
@@ -818,6 +851,17 @@ class Manager:
         self._capture_stop   = None
         self._capture_thread = None
 
+        # Number plate OCR
+        self._plate_uid      = None    # session being read; set before self.uid
+        self._plate_attempt  = 0       # photos sent to OCR.py this session
+        self._plate_pending  = False   # waiting for an answer from OCR.py
+        self._plate_asked_at = 0.0
+        self._plate_rank     = None    # how good the stored number is
+        # Retained, so OCR.py gets it whichever service starts first
+        self.mqtt.publish("manager/ocr", {
+            "action": "load_models" if NUMBER_PLATE_OCR_ENABLED else "bypass"
+        }, retain=True)
+
         # AI Model initialization
         if initialize_ai_model():
             self.ai_model = True
@@ -863,6 +907,7 @@ class Manager:
     def _sampler(self, **kw): self.mqtt.publish("manager/plc_sampler", kw)
     def _printer(self, **kw): self.mqtt.publish("manager/printer",     kw)
     def _rfid(self, **kw):    self.mqtt.publish("manager/rfid",     kw)
+    def _ocr(self, **kw):     self.mqtt.publish("manager/ocr",      kw)
 
     def _flush_topic(self, topic: str):
         flushed = 0
@@ -888,6 +933,110 @@ class Manager:
         # Update database with new state
         if self.uid:
             db_update_plc_comm(self.uid, new_state.name)
+
+    # ── Number plate OCR ──────────────────────────────────────────────────────
+
+    def _start_plate_ocr(self, uid: str):
+        """
+        New vehicle: forget the last plate and read this one. Called on the
+        first RFID tag, so self.uid may not be set yet.
+        """
+        self._plate_uid     = uid
+        self._plate_attempt = 0
+        self._plate_pending = False
+        self._plate_rank    = None
+        if not NUMBER_PLATE_OCR_ENABLED:
+            print("[MANAGER] Number plate OCR bypassed (NUMBER_PLATE_OCR_ENABLED = False)")
+            logger.info("Number plate OCR bypassed (NUMBER_PLATE_OCR_ENABLED = False)")
+            return
+        self._sample_info["uid"]                 = uid
+        self._sample_info["number_plate"]        = ""      # stays empty unless a number is read
+        self._sample_info["number_plate_status"] = "REQUESTED"
+        self._sample_info["number_plate_done"]   = False   # True = no more tries, popup stops waiting
+        self._request_plate_ocr()
+
+    def _request_plate_ocr(self):
+        """Take a fresh CAM2 photo and ask OCR.py to read it. Never waits for the answer."""
+        self._plate_attempt += 1
+        self._plate_pending  = True
+        self._plate_asked_at = time.time()
+        uid  = self._plate_uid
+        path = normalize_path(os.path.join(RESULT_IMG_PATH, uid[:8], uid,
+                                           f"PLATE_IMG_{self._plate_attempt}.jpg"))
+        self._cam(action="cam2_single", uid=uid, path=path)
+        self._ocr(action="read_plate", uid=uid, image_path=path)
+        print(f"[MANAGER] Number plate OCR requested for {uid} "
+              f"(try {self._plate_attempt}/{NUMBER_PLATE_OCR_TRIES})")
+        logger.info(f"Number plate OCR requested for {uid} "
+                    f"(try {self._plate_attempt}/{NUMBER_PLATE_OCR_TRIES})")
+
+    def _retry_plate_ocr(self):
+        """
+        Called while the RFID scan is running (IDLE) and while the operator's
+        Add Vehicle popup is open (WAITING_FOR_DB). Tries again with a new photo
+        until the plate is read clearly or the tries run out. Leaving those
+        states ends the retries.
+        """
+        info = self._sample_info
+        if not NUMBER_PLATE_OCR_ENABLED or not self._plate_uid or info.get("number_plate_done"):
+            return
+        waited = time.time() - self._plate_asked_at
+        if self._plate_pending:
+            if waited < NUMBER_PLATE_OCR_TIMEOUT:
+                return
+            self._plate_pending = False
+            print("[MANAGER] Number plate OCR: no answer - is the Number Plate OCR service running?")
+            logger.warning(f"Number plate OCR: no answer in {NUMBER_PLATE_OCR_TIMEOUT}s for {self._plate_uid}")
+            if not info.get("number_plate"):
+                info["number_plate_status"] = "NO_ANSWER"
+        if self._plate_attempt < NUMBER_PLATE_OCR_TRIES:
+            if waited >= NUMBER_PLATE_OCR_RETRY_GAP:
+                self._request_plate_ocr()
+            return
+        info["number_plate_done"] = True
+        self._save_plate_info()
+
+    def _save_plate_info(self):
+        """In IDLE / DB_CHECK there is no VEHICLE_LOGS row yet; it is saved once there is."""
+        if self.uid and self.state not in (State.IDLE, State.DB_CHECK):
+            db_save_plate_info(self.uid, self._sample_info)
+
+    def _check_plate_ocr_result(self):
+        """
+        Called on every pass of run(). Stores the plate read by OCR.py in
+        VEHICLE_LOGS.SAMPLE_INFO, where the Add Vehicle popup picks it up.
+        VEHICLE_MASTER is never changed from here.
+        """
+        msg = self._pop("ocr/status")
+        if not msg:
+            return
+        try:
+            if not self._plate_uid or msg.get("uid") != self._plate_uid:
+                logger.warning(f"Number plate result for a finished session ignored: {msg}")
+                return
+
+            self._plate_pending = False
+            number = msg.get("number") or ""
+            status = msg.get("status") or ""
+
+            # A later, worse try must not replace a good number
+            rank = (status == "OK", bool(number), msg.get("ocr_confidence") or 0.0)
+            if self._plate_rank is None or rank > self._plate_rank:
+                self._plate_rank = rank
+                self._sample_info["number_plate"]        = number
+                self._sample_info["number_plate_status"] = status
+            if status == "OK" or self._plate_attempt >= NUMBER_PLATE_OCR_TRIES:
+                self._sample_info["number_plate_done"] = True
+            self._save_plate_info()
+
+            registered = (self.vehicle or {}).get("VEHICLE_NUMBER") or ""
+            text = (f"Number plate OCR: read='{number}' status={status} "
+                    f"raw='{msg.get('raw_text')}' score={msg.get('ocr_confidence')} "
+                    f"| registered='{registered}'")
+            print(f"[MANAGER] {text}")
+            logger.info(f"{text} crop={msg.get('crop_path')}")
+        except Exception:
+            logger.error(f"{traceback.format_exc()}")
 
     def _elapsed(self) -> float:
         return time.time() - self._state_entered_at
@@ -1534,9 +1683,15 @@ class Manager:
     # ── State handlers ────────────────────────────────────────────────────────
 
     def _handle_idle(self):
+        # First RFID tag seen: start reading the plate while the scan goes on
+        scan = self._pop("rfid/scan_started")
+        if scan and scan.get("uid"):
+            self._start_plate_ocr(scan["uid"])
+
         msg = self._pop("rfid/status")
         
         if not msg:
+            self._retry_plate_ocr()
             return
         
         self.uid   = msg["uid"]
@@ -1553,6 +1708,9 @@ class Manager:
         print(f"[MANAGER] RFID event uid={self.uid}  tags={self.rfids}")
         logger.debug(f"Started event uid={self.uid}  tags={self.rfids}")
 
+        # Already started on the first tag; only a retake arrives without a scan
+        if self._plate_uid != self.uid:
+            self._start_plate_ocr(self.uid)
         self._barrier(action="red_signal")
         time.sleep(1)
         self._goto(State.DB_CHECK)
@@ -1588,6 +1746,8 @@ class Manager:
             print("[MANAGER] RFID not in DB — will poll ")
             logger.info("RFID not in DB — will poll ")
             db_create_log(self.uid, self.rfids, str(self.bucket_no), self.paths)
+            if NUMBER_PLATE_OCR_ENABLED:
+                db_save_plate_info(self.uid, self._sample_info)   # popup shows "reading..."
             self._db_last_polled = time.time()
             self._goto(State.WAITING_FOR_DB)
 
@@ -1598,6 +1758,8 @@ class Manager:
             logger.debug(f"DB wait timed out {self.uid} — resetting.")
             self._reset("DB wait timed out — resetting")
             return
+
+        self._retry_plate_ocr()
 
         if time.time() - self._db_last_polled < DB_POLL_SEC:
             return
@@ -2447,6 +2609,7 @@ class Manager:
         self._consecutive_hard = 0     # a good sample breaks the streak
         self._avoid_points     = []    # blocked ground is per-vehicle, not global
         self._stop_sample_capture()
+        self._plate_uid      = None
         self._capture_stop   = None
         self._capture_thread = None
         self._goto(State.IDLE)
@@ -2485,6 +2648,7 @@ class Manager:
         try:
             while True:
                 try:
+                    self._check_plate_ocr_result()
                     handler_name = self.HANDLERS.get(self.state)
                     if handler_name:
                         getattr(self, handler_name)()

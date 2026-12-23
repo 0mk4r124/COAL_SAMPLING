@@ -10,6 +10,7 @@ from:
     INF/           all files except PDFs
     RAW_IMG/       all files except PDFs (camera frames and raw-image zips)
     RAW_SYNC_TMP/  all files except PDFs (TRAINING_SYNC zip parts)
+    NUMBER_PLATE/  image files only (plate crops from OCR.py)
 
 Rules
   * PDFs are NEVER deleted, in any folder.
@@ -17,7 +18,7 @@ Rules
     Sync state (RAW_SYNC_STATE.json, Azure/OneDrive status) is not consulted.
   * Database rows are not touched. Dashboard links to deleted images will
     simply show no image.
-  * Folders left empty after the sweep are removed (the four roots are kept).
+  * Folders left empty after the sweep are removed (the listed folders are kept).
   * No MQTT, no DB, no contact with MAIN_MANAGER / PLC / cameras: it only
     reads and deletes files, so it can fail or be stopped without touching
     the sampling flow.
@@ -66,6 +67,7 @@ TARGETS = {
     "INF":          False,
     "RAW_IMG":      False,
     "RAW_SYNC_TMP": False,
+    "NUMBER_PLATE": True,
 }
 
 logger = initializeLogger("AUTO_CLEANUP", LOGS_PATH=LOGS_PATH)
