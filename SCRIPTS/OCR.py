@@ -1,18 +1,22 @@
 """
 SCRIPTS/OCR.py - number plate reading service.
 
-    VEHICLE_IMG.jpg -> Mask R-CNN (VEHICLE_NUMBER_ROI box) -> crop -> PaddleOCR -> clean number
+    CAM2 photo -> Mask R-CNN (VEHICLE_NUMBER_ROI box) -> crop -> PaddleOCR -> clean number
 
 Runs as its own service tab ("Number Plate OCR") in SERVICE_MANAGER/MANAGE.py,
 so everything it reads is visible there and in DEBUG/LOGS/OCR.log.
-MAIN_MANAGER never waits for it: the sampling cycle carries on while the plate
-is being read, and carries on the same way if this service is stopped.
+MAIN_MANAGER asks for a read as soon as the RFID arrives. If the vehicle is not in
+the database, the number is filled into the operator's Add Vehicle popup; when
+nothing is read the field stays empty and is typed by hand. MAIN_MANAGER never
+waits for this service, so the cycle runs the same way if it is stopped.
 
 ON / OFF switch: NUMBER_PLATE_OCR_ENABLED in MAIN_MANAGER.py. When it is False
 no request arrives here, so the models are never loaded.
 
 MQTT contract
     IN   manager/ocr   {"action": "read_plate", "uid", "image_path"}
+                       {"action": "load_models"}   sent at start when OCR is on
+                       {"action": "bypass"}        sent at start when OCR is off
     OUT  ocr/status    {"action": "plate_result", "uid", "number", "status",
                         "raw_text", "ocr_confidence", "detection_confidence", "crop_path"}
 
@@ -422,14 +426,26 @@ def run_service():
     mqtt = MQTT("OCR")
     mqtt.subscribe(TOPIC_IN)
     reader = PlateReader()
-    _log("Waiting for vehicles (models load on the first one)")
+    _log("Waiting for MAIN_MANAGER")
 
     while True:
         msg = mqtt.pop(TOPIC_IN)
         if not msg:
             time.sleep(0.1)
             continue
-        if msg.get("action") != "read_plate":
+        action = msg.get("action")
+        if action == "bypass":
+            _log("OCR is switched off (NUMBER_PLATE_OCR_ENABLED = False in MAIN_MANAGER.py)")
+            continue
+        if action == "load_models":
+            try:
+                reader.load()
+                _log("Models loaded, ready for vehicles")
+            except Exception:
+                _log(f"Models could not be loaded, will try again on the next vehicle:\n"
+                     f"{traceback.format_exc()}", "error")
+            continue
+        if action != "read_plate":
             _log(f"Ignoring unknown request: {msg}", "warning")
             continue
 
