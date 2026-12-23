@@ -5,7 +5,7 @@ SCRIPTS/OCR.py - number plate reading service.
 
 Runs as its own service tab ("Number Plate OCR") in SERVICE_MANAGER/MANAGE.py,
 so everything it reads is visible there and in DEBUG/LOGS/OCR.log.
-MAIN_MANAGER asks for a read as soon as the RFID arrives. If the vehicle is not in
+MAIN_MANAGER asks for a read on the first RFID tag, while the scan is running. If the vehicle is not in
 the database, the number is filled into the operator's Add Vehicle popup; when
 nothing is read the field stays empty and is typed by hand. MAIN_MANAGER never
 waits for this service, so the cycle runs the same way if it is stopped.
