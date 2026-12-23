@@ -103,7 +103,7 @@ SAMPLE_CAPTURE_MAX_SECS = 120    # hard cap — a cycle runs ~60 s, so this can
                                  # never outlive the cycle even if a stop is missed
 
 # ── Sampling geometry ─────────────────────────────────────────────────────────
-X_MIN, X_MAX = 40, 100   # X travel bounds, % of full travel
+X_MIN, X_MAX = 40, 80   # X travel bounds, % of full travel
 Y_MIN, Y_MAX = 25, 85    # Y travel bounds, % of full travel
 MIN_X_GAP    = 20        # Minimum X separation between the 3 sample points (%)
 

@@ -79,7 +79,7 @@ MIN_OCR_SCORE        = 0.80     # below this the result is marked CHECK
 # False -> always CPU (Dhar: detectron2_cpu environment, plain paddlepaddle package).
 # True  -> GPU for both plate detection and OCR, needs paddlepaddle-gpu. Without a
 #          usable GPU it falls back to CPU and says so in the log.
-USE_GPU = False
+USE_GPU = True
 GPU_ID  = 0
 
 # "medium" = highest PP-OCRv6 model, most accurate | "small" = balanced | "tiny" = fastest.
