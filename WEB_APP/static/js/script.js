@@ -73,6 +73,13 @@ function handleBlockingState(data) {
     if (vehicleConfirmOpen && data.reason !== "VEHICLE_CONFIRM") {
         hideVehicleConfirmModal();
     }
+    // That wait is over, so forget its deadline. The same session can ask again
+    // after an emergency, and that popup must get its own full 5 min window
+    // (otherwise it opens already expired, with the YES button disabled).
+    if (data.uid && data.reason !== "VEHICLE_CONFIRM") {
+        vehicleConfirmDeadline    = 0;
+        vehicleConfirmDeadlineUID = null;
+    }
 
     if (data.status === "blocked" && data.reason === "HARD_MATERIAL_BLOCKED") {
         showHardMaterialModal(data);
@@ -1135,8 +1142,9 @@ function vehicleConfirmSecondsLeft() {
     return Math.max(0, Math.ceil((vehicleConfirmDeadline - Date.now()) / 1000));
 }
 
-// The 5 min window starts when the popup first opens for a session and is
-// never restarted by later polls. A server value is only used to START the
+// The 5 min window starts when the popup opens and is never restarted by later
+// polls of the same wait. handleBlockingState() clears it once the wait is over,
+// so a repeat popup (after an emergency) starts a new window. A server value is only used to START the
 // window (e.g. after a page reload mid-wait) or to bring the deadline EARLIER;
 // a missing/invalid value (null) never moves it.
 function setVehicleConfirmDeadline(data) {

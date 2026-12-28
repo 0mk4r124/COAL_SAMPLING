@@ -1894,8 +1894,9 @@ class Manager:
         
         if msg.get("status") == "truck_present":
             # Single sensor: ask the operator to confirm before going further.
-            # Once confirmed (flag kept for the whole session, so an emergency
-            # resume to VEHICLE_PLACEMENT does not ask again) fall through.
+            # Once confirmed, fall through. The flag is cleared after an
+            # emergency (_handle_cycle_emergency_wait), so the operator is
+            # asked again; a home-timeout return here does not ask again.
             if not self._presence_confirmed:
                 print("[MANAGER] Vehicle presence detected — waiting for operator confirmation ")
                 logger.info(f"Vehicle presence detected {self.uid} — waiting for operator confirmation "
@@ -2568,6 +2569,14 @@ class Manager:
 
         if status == "emergency_cleared":
             db_update_plc_comm(self.uid, "VEHICLE_PLACEMENT")
+
+            # The truck may have moved during the emergency, so the YES given
+            # before it no longer counts: VEHICLE_PLACEMENT must show the
+            # vehicle presence popup again.
+            self._presence_confirmed = False
+            logger.info(f"Emergency cleared {self.uid} — vehicle presence must be confirmed again")
+
+            self._flush_topic("plc_barrier/status")   # drop truck/barrier replies from before the emergency
             self._barrier(action="check_truck")
             time.sleep(2)
             self._flush_topic("plc_sampler/status")
