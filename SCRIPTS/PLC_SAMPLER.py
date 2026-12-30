@@ -1915,7 +1915,7 @@ class SamplerController:
             time.sleep(0.5)
 
 def main():
-    total_x = 41
+    total_x = 39
     total_y = 14
 
     while True:
